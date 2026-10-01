@@ -1,0 +1,53 @@
+digraph OVERVIEW {
+  graph [rankdir=LR, fontname="Noto Sans CJK KR", fontsize=18, labelloc=t, label=<<B>lifeins 생명보험 데모 DB — 주제영역(도메인) 개요</B>>,          splines=true, ranksep=1.6, nodesep=0.5, pad=0.5, bgcolor="white"];
+  node  [shape=plain, fontname="Noto Sans CJK KR", fontsize=10];
+  edge  [fontname="Noto Sans CJK KR", fontsize=9, color="#555555", penwidth=1.2, arrowsize=0.8];
+  common [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#ECEFF1"><TR><TD BGCOLOR="#607D8B"><FONT COLOR="white"><B>공통</B> <FONT POINT-SIZE="8">(common)</FONT></FONT></TD></TR><TR><TD ALIGN="LEFT">코드그룹</TD></TR><TR><TD ALIGN="LEFT">공통코드</TD></TR><TR><TD ALIGN="LEFT">행정구역</TD></TR><TR><TD ALIGN="LEFT">시스템사용자</TD></TR><TR><TD ALIGN="LEFT">배치작업이력</TD></TR></TABLE>> tooltip="공통코드, 행정구역, 시스템 사용자, 배치이력 등 전사 공통 기준정보"];
+  customer [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#E3F2FD"><TR><TD BGCOLOR="#1E88E5"><FONT COLOR="white"><B>고객</B> <FONT POINT-SIZE="8">(customer)</FONT></FONT></TD></TR><TR><TD ALIGN="LEFT">고객</TD></TR><TR><TD ALIGN="LEFT">고객주소</TD></TR><TR><TD ALIGN="LEFT">고객연락처</TD></TR><TR><TD ALIGN="LEFT">고객동의</TD></TR><TR><TD ALIGN="LEFT">법인고객상세</TD></TR><TR><TD ALIGN="LEFT">고객관계</TD></TR><TR><TD ALIGN="LEFT">고객정보변경이력 <FONT POINT-SIZE="7" COLOR="#888888">(파티션)</FONT></TD></TR></TABLE>> tooltip="개인/법인 고객 마스터, 주소·연락처·동의·관계, 고객정보 변경이력"];
+  product [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#F3E5F5"><TR><TD BGCOLOR="#8E24AA"><FONT COLOR="white"><B>상품</B> <FONT POINT-SIZE="8">(product)</FONT></FONT></TD></TR><TR><TD ALIGN="LEFT">보험상품</TD></TR><TR><TD ALIGN="LEFT">상품버전</TD></TR><TR><TD ALIGN="LEFT">담보(급부)</TD></TR><TR><TD ALIGN="LEFT">상품담보구성</TD></TR><TR><TD ALIGN="LEFT">보험료율</TD></TR><TR><TD ALIGN="LEFT">위험률표</TD></TR><TR><TD ALIGN="LEFT">인수심사규칙</TD></TR><TR><TD ALIGN="LEFT">준비금계수</TD></TR></TABLE>> tooltip="보험상품·상품버전·담보(급부)·보험료율·위험률·인수규칙·준비금계수"];
+  sales [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#E0F2F1"><TR><TD BGCOLOR="#00897B"><FONT COLOR="white"><B>영업조직</B> <FONT POINT-SIZE="8">(sales)</FONT></FONT></TD></TR><TR><TD ALIGN="LEFT">영업조직</TD></TR><TR><TD ALIGN="LEFT">모집인(설계사)</TD></TR><TR><TD ALIGN="LEFT">모집인소속이력</TD></TR><TR><TD ALIGN="LEFT">영업목표</TD></TR></TABLE>> tooltip="영업조직 계층, 모집인(설계사), 소속이력, 영업목표"];
+  underwriting [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#FBE9E7"><TR><TD BGCOLOR="#F4511E"><FONT COLOR="white"><B>청약/인수심사</B> <FONT POINT-SIZE="8">(underwriting)</FONT></FONT></TD></TR><TR><TD ALIGN="LEFT">청약</TD></TR><TR><TD ALIGN="LEFT">청약담보</TD></TR><TR><TD ALIGN="LEFT">계약전알릴의무(고지)</TD></TR><TR><TD ALIGN="LEFT">건강진단</TD></TR><TR><TD ALIGN="LEFT">인수심사결정</TD></TR></TABLE>> tooltip="청약, 청약담보, 계약전 알릴의무(고지), 건강진단, 인수심사 결정"];
+  policy [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#E8EAF6"><TR><TD BGCOLOR="#3949AB"><FONT COLOR="white"><B>보험계약/보전</B> <FONT POINT-SIZE="8">(policy)</FONT></FONT></TD></TR><TR><TD ALIGN="LEFT">보험계약</TD></TR><TR><TD ALIGN="LEFT">계약관계자</TD></TR><TR><TD ALIGN="LEFT">계약담보</TD></TR><TR><TD ALIGN="LEFT">계약상태이력 <FONT POINT-SIZE="7" COLOR="#888888">(파티션)</FONT></TD></TR><TR><TD ALIGN="LEFT">계약변경(보전) <FONT POINT-SIZE="7" COLOR="#888888">(파티션)</FONT></TD></TR><TR><TD ALIGN="LEFT">약관대출</TD></TR><TR><TD ALIGN="LEFT">약관대출거래이력 <FONT POINT-SIZE="7" COLOR="#888888">(파티션)</FONT></TD></TR><TR><TD ALIGN="LEFT">해지(해약)</TD></TR><TR><TD ALIGN="LEFT">부활</TD></TR></TABLE>> tooltip="보험계약 마스터, 계약관계자, 계약담보, 상태이력, 계약변경(보전), 약관대출, 해지, 부활"];
+  billing [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#E8F5E9"><TR><TD BGCOLOR="#43A047"><FONT COLOR="white"><B>수납</B> <FONT POINT-SIZE="8">(billing)</FONT></FONT></TD></TR><TR><TD ALIGN="LEFT">납입계좌</TD></TR><TR><TD ALIGN="LEFT">보험료수납이력 <FONT POINT-SIZE="7" COLOR="#888888">(파티션)</FONT></TD></TR><TR><TD ALIGN="LEFT">보험료환급</TD></TR><TR><TD ALIGN="LEFT">납입최고/실효통지</TD></TR></TABLE>> tooltip="납입계좌, 회차별 보험료 수납이력, 환급, 납입최고/실효예고 통지"];
+  claim [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#FFEBEE"><TR><TD BGCOLOR="#E53935"><FONT COLOR="white"><B>보험금지급</B> <FONT POINT-SIZE="8">(claim)</FONT></FONT></TD></TR><TR><TD ALIGN="LEFT">보험금청구(사고접수)</TD></TR><TR><TD ALIGN="LEFT">청구담보</TD></TR><TR><TD ALIGN="LEFT">청구서류</TD></TR><TR><TD ALIGN="LEFT">보험금심사</TD></TR><TR><TD ALIGN="LEFT">사고조사</TD></TR><TR><TD ALIGN="LEFT">보험금지급이력 <FONT POINT-SIZE="7" COLOR="#888888">(파티션)</FONT></TD></TR></TABLE>> tooltip="사고접수/청구, 청구담보, 서류, 심사, 조사, 지급이력"];
+  commission [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#FFF3E0"><TR><TD BGCOLOR="#FB8C00"><FONT COLOR="white"><B>수수료</B> <FONT POINT-SIZE="8">(commission)</FONT></FONT></TD></TR><TR><TD ALIGN="LEFT">수수료율</TD></TR><TR><TD ALIGN="LEFT">수수료원장 <FONT POINT-SIZE="7" COLOR="#888888">(파티션)</FONT></TD></TR></TABLE>> tooltip="모집수수료율, 수수료 원장(계산·지급·환수)"];
+  reinsurance [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#EFEBE9"><TR><TD BGCOLOR="#6D4C41"><FONT COLOR="white"><B>재보험</B> <FONT POINT-SIZE="8">(reinsurance)</FONT></FONT></TD></TR><TR><TD ALIGN="LEFT">재보험사</TD></TR><TR><TD ALIGN="LEFT">재보험특약(출재계약)</TD></TR><TR><TD ALIGN="LEFT">출재</TD></TR><TR><TD ALIGN="LEFT">출재보험료정산 <FONT POINT-SIZE="7" COLOR="#888888">(파티션)</FONT></TD></TR></TABLE>> tooltip="재보험사, 재보험특약(출재계약), 출재, 출재보험료/재보험금 정산"];
+  accounting [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#ECEFF1"><TR><TD BGCOLOR="#546E7A"><FONT COLOR="white"><B>회계/계리</B> <FONT POINT-SIZE="8">(accounting)</FONT></FONT></TD></TR><TR><TD ALIGN="LEFT">계정과목</TD></TR><TR><TD ALIGN="LEFT">IFRS17계약그룹</TD></TR><TR><TD ALIGN="LEFT">회계분개 <FONT POINT-SIZE="7" COLOR="#888888">(파티션)</FONT></TD></TR><TR><TD ALIGN="LEFT">책임준비금스냅샷 <FONT POINT-SIZE="7" COLOR="#888888">(파티션)</FONT></TD></TR></TABLE>> tooltip="계정과목, 회계분개, IFRS17 계약그룹, 책임준비금 월말 스냅샷"];
+  service [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#E0F7FA"><TR><TD BGCOLOR="#00ACC1"><FONT COLOR="white"><B>고객서비스</B> <FONT POINT-SIZE="8">(service)</FONT></FONT></TD></TR><TR><TD ALIGN="LEFT">고객상담이력 <FONT POINT-SIZE="7" COLOR="#888888">(파티션)</FONT></TD></TR><TR><TD ALIGN="LEFT">민원</TD></TR></TABLE>> tooltip="고객 상담이력(콜센터/챗봇/앱), 민원"];
+  audit [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="#F5F5F5"><TR><TD BGCOLOR="#757575"><FONT COLOR="white"><B>감사/보안</B> <FONT POINT-SIZE="8">(audit)</FONT></FONT></TD></TR><TR><TD ALIGN="LEFT">감사로그 <FONT POINT-SIZE="7" COLOR="#888888">(파티션)</FONT></TD></TR><TR><TD ALIGN="LEFT">개인정보접근기록 <FONT POINT-SIZE="7" COLOR="#888888">(파티션)</FONT></TD></TR></TABLE>> tooltip="시스템 감사로그, 개인정보 접근기록"];
+  accounting -> policy [label="1" dir=both arrowtail=teetee arrowhead=crow];
+  claim -> service [label="1" dir=both arrowtail=teetee arrowhead=crow];
+  common -> audit [label="2" dir=both arrowtail=teetee arrowhead=crow];
+  common -> claim [label="3" dir=both arrowtail=teetee arrowhead=crow];
+  common -> customer [label="1" dir=both arrowtail=teetee arrowhead=crow];
+  common -> sales [label="1" dir=both arrowtail=teetee arrowhead=crow];
+  common -> service [label="1" dir=both arrowtail=teetee arrowhead=crow];
+  common -> underwriting [label="2" dir=both arrowtail=teetee arrowhead=crow];
+  customer -> audit [label="2" dir=both arrowtail=teetee arrowhead=crow];
+  customer -> billing [label="1" dir=both arrowtail=teetee arrowhead=crow];
+  customer -> claim [label="3" dir=both arrowtail=teetee arrowhead=crow];
+  customer -> policy [label="3" dir=both arrowtail=teetee arrowhead=crow];
+  customer -> service [label="2" dir=both arrowtail=teetee arrowhead=crow];
+  customer -> underwriting [label="4" dir=both arrowtail=teetee arrowhead=crow];
+  policy -> accounting [label="2" dir=both arrowtail=teetee arrowhead=crow];
+  policy -> billing [label="4" dir=both arrowtail=teetee arrowhead=crow];
+  policy -> claim [label="3" dir=both arrowtail=teetee arrowhead=crow];
+  policy -> commission [label="1" dir=both arrowtail=teetee arrowhead=crow];
+  policy -> reinsurance [label="3" dir=both arrowtail=teetee arrowhead=crow];
+  policy -> service [label="2" dir=both arrowtail=teetee arrowhead=crow];
+  product -> accounting [label="2" dir=both arrowtail=teetee arrowhead=crow];
+  product -> claim [label="1" dir=both arrowtail=teetee arrowhead=crow];
+  product -> commission [label="1" dir=both arrowtail=teetee arrowhead=crow];
+  product -> policy [label="3" dir=both arrowtail=teetee arrowhead=crow];
+  product -> underwriting [label="4" dir=both arrowtail=teetee arrowhead=crow];
+  sales -> accounting [label="1" dir=both arrowtail=teetee arrowhead=crow];
+  sales -> commission [label="2" dir=both arrowtail=teetee arrowhead=crow];
+  sales -> common [label="1" dir=both arrowtail=teetee arrowhead=crow];
+  sales -> policy [label="2" dir=both arrowtail=teetee arrowhead=crow];
+  sales -> underwriting [label="2" dir=both arrowtail=teetee arrowhead=crow];
+  underwriting -> policy [label="1" dir=both arrowtail=teetee arrowhead=crow];
+  {rank=same; common; product; sales;}
+  {rank=same; customer; underwriting;}
+  {rank=same; billing; claim; commission; reinsurance;}
+  {rank=same; accounting; service; audit;}
+}
