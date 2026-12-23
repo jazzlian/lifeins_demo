@@ -9,6 +9,7 @@
 #       ./run_all.sh -s 0.1                               # 약 1GB (기능 테스트용)
 #       ./run_all.sh -s 3                                 # 약 30GB
 #       PGPASSWORD=xxx ./run_all.sh -h db.example.com -U postgres
+#       Windows 에서는 Git Bash 또는 WSL 에서 실행 (cmd/PowerShell 은 README 2-2 참고)
 #
 #  옵션:
 #    -s   scale factor (기본 1). 1 = 고객 58만 / 계약 약 81만 / 수납이력 약 1,100만 → 약 10GB
@@ -18,6 +19,7 @@
 # ============================================================================
 set -euo pipefail
 cd "$(dirname "$0")/sql"
+export PGCLIENTENCODING=UTF8   # 스크립트가 UTF-8 이므로 고정한다(한글 Windows 의 psql 은 기본값이 UHC)
 
 HOST="${PGHOST:-localhost}"; PORT="${PGPORT:-5432}"; USER="${PGUSER:-postgres}"; DB="lifeins"; SF="1"; RM="6"; CREATE=1; DROP=0
 while [[ $# -gt 0 ]]; do
@@ -57,6 +59,7 @@ step "04. 대량 업무 데이터 생성 (sf=$SF)" -d "$DB" -v sf="$SF" -v reser
 step "05. 제약조건/인덱스 생성"          -d "$DB" -f 05_constraints_indexes.sql
 step "06. 뷰/함수/트리거 생성"           -d "$DB" -f 06_views_functions.sql
 step "08. 생성 헬퍼 스키마(gen) 정리"    -d "$DB" -c "DROP SCHEMA IF EXISTS gen CASCADE"
+step "09. 향후 3개월 파티션 준비"        -d "$DB" -c "SELECT * FROM common.fn_ensure_future_partitions(3)"   # 데이터 파티션은 2026-12 까지. 실행일 기준 앞으로 3개월분을 미리 만든다
 echo "-- [$(date +%H:%M:%S)] 07. 검증 리포트"
 psql -h "$HOST" -p "$PORT" -U "$USER" -d "$DB" -X -f 07_verify.sql | tee -a "$LOG"
 echo "== 완료: 총 $(( ($(date +%s) - START) / 60 ))분 $(( ($(date +%s) - START) % 60 ))초"

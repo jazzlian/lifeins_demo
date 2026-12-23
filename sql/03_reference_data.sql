@@ -74,19 +74,6 @@ INSERT INTO gen.corp_suffix SELECT unnest(string_to_array('물산,산업,건설,
 CREATE TABLE gen.hospital (name text);
 INSERT INTO gen.hospital SELECT unnest(string_to_array('서울대학교병원,세브란스병원,삼성서울병원,서울아산병원,서울성모병원,분당서울대학교병원,고려대학교안암병원,한양대학교병원,경희대학교병원,중앙대학교병원,이대목동병원,강북삼성병원,건국대학교병원,아주대학교병원,인하대학교병원,가천대길병원,부산대학교병원,동아대학교병원,경북대학교병원,계명대학교동산병원,전남대학교병원,조선대학교병원,충남대학교병원,충북대학교병원,전북대학교병원,원주세브란스기독병원,강릉아산병원,울산대학교병원,경상국립대학교병원,제주대학교병원,국립암센터,한마음의원,밝은눈안과의원,연세정형외과의원,행복내과의원,서울척병원,바른세상병원,나은병원,굿모닝병원,미소치과의원,사랑니치과의원,튼튼정형외과의원,평화요양병원,효도요양병원', ','));
 
--- 진단코드(KCD) : 청구유형과 연계
-CREATE TABLE gen.diagnosis (code text, name text, claim_type text, accident_type text);
-INSERT INTO gen.diagnosis VALUES
- ('C16.9','위암','02','01'),('C18.9','결장암','02','01'),('C22.0','간세포암','02','01'),('C34.9','폐암','02','01'),
- ('C50.9','유방암','02','01'),('C61','전립선암','02','01'),('C73','갑상선암','02','01'),('C91.0','급성림프모구백혈병','02','01'),
- ('D05.1','유방 상피내암','02','01'),('I21.9','급성심근경색증','02','01'),('I63.9','뇌경색증','02','01'),('I61.9','뇌내출혈','02','01'),
- ('I20.0','불안정협심증','03','01'),('E11.9','2형당뇨병','04','01'),('J18.9','폐렴','04','01'),('K35.8','급성충수염','03','01'),
- ('K80.2','담낭결석','03','01'),('N20.0','신장결석','03','01'),('M51.2','추간판탈출증','03','01'),('H25.9','노년백내장','03','01'),
- ('J45.9','천식','04','01'),('I10','본태성고혈압','04','01'),('K29.7','위염','04','01'),('A09.9','감염성위장염','04','01'),
- ('S72.0','대퇴골경부골절','03','02'),('S82.3','경골원위부골절','03','02'),('S52.5','요골원위부골절','04','02'),('S06.0','뇌진탕','04','02'),
- ('S42.2','상완골상단골절','03','02'),('T22.2','팔 2도화상','04','02'),('S93.4','발목염좌','04','02'),('S32.0','요추골절','04','03'),
- ('S02.9','두개골골절','03','03'),('S27.3','폐손상','04','03'),('F03','치매','02','01'),('G30.9','알츠하이머병','02','01');
-
 -- 상품분류별 (보험기간, 납입기간, 가중치) 옵션 — 요율 생성과 청약 생성에 공통 사용
 CREATE TABLE gen.term_option (product_category text, insurance_term smallint, payment_term smallint, weight int);
 INSERT INTO gen.term_option VALUES
@@ -410,14 +397,15 @@ SELECT setval(pg_get_serial_sequence('sales.agent', 'agent_id'), (SELECT max(age
 
 INSERT INTO sales.agent_assignment_history (agent_id, org_id, from_date, to_date, reason_code)
 SELECT agent_id, org_id, appointment_date, NULL, '01' FROM sales.agent;
+-- 소속 이동 50%: 현재 소속(agent.org_id)을 마지막 이력으로 두고, 위촉 당시 소속은 같은 채널의 다른 지점으로 바꾼다
 INSERT INTO sales.agent_assignment_history (agent_id, org_id, from_date, to_date, reason_code)
-SELECT a.agent_id, b.org_id, gen.rdate(a.appointment_date + 365, gen.as_of()), NULL, (ARRAY['02','03','03','04'])[1 + floor(random()*4)::int]
+SELECT a.agent_id, a.org_id, gen.rdate(a.appointment_date + 365, LEAST(COALESCE(a.termination_date, gen.as_of()), gen.as_of())), NULL, (ARRAY['02','03','03','04'])[1 + floor(random()*4)::int]
 FROM sales.agent a
-CROSS JOIN LATERAL (SELECT a.agent_id AS k, 1 + floor(random() * (SELECT count(*) FROM tmp_branch_pool))::int AS bidx, random() AS r) x
-JOIN tmp_branch_pool b ON b.idx = x.bidx
-WHERE a.appointment_date + 365 < gen.as_of() AND x.r < 0.5;
-UPDATE sales.agent_assignment_history h SET to_date = n.from_date - 1
-FROM (SELECT agent_id, min(from_date) AS from_date FROM sales.agent_assignment_history WHERE reason_code <> '01' GROUP BY agent_id) n
+CROSS JOIN LATERAL (SELECT a.agent_id AS k, random() AS r) x
+WHERE a.appointment_date + 365 < LEAST(COALESCE(a.termination_date, gen.as_of()), gen.as_of()) AND x.r < 0.5;
+UPDATE sales.agent_assignment_history h SET to_date = n.from_date - 1, org_id = n.prev_org_id
+FROM (SELECT m.agent_id, m.from_date, (SELECT b.org_id FROM tmp_branch_pool b WHERE b.channel_type = a.channel_type AND b.org_id <> a.org_id ORDER BY md5(a.agent_id || '-' || b.org_id) LIMIT 1) AS prev_org_id
+        FROM sales.agent_assignment_history m JOIN sales.agent a ON a.agent_id = m.agent_id WHERE m.reason_code <> '01') n
 WHERE h.agent_id = n.agent_id AND h.reason_code = '01';
 
 -- 영업목표 (지점 × 2024-01 ~ 2026-12 × 3유형)
@@ -584,7 +572,7 @@ SELECT p, unnest(string_to_array(r, ',')), false FROM (VALUES
 -- 급부유형별 기본/최소/최대 가입금액 (일당형은 1일 금액, 연금은 월 연금액)
 CREATE TABLE gen.sa_default (benefit_type text, benefit_basis text, min_sa numeric, def_sa numeric, max_sa numeric, base_rate numeric, age_slope numeric, age_curve numeric);
 INSERT INTO gen.sa_default VALUES
- ('01','01', 10000000, 100000000, 1000000000, 1.00, 0.020, 0.00060),   -- 사망(정액)
+ ('01','01', 10000000, 100000000, 3000000000, 1.00, 0.020, 0.00060),   -- 사망(정액). 최대 30억: 임의재보험(10억 초과) 대상 포함
  ('02','01', 10000000,  30000000,  200000000, 0.45, 0.015, 0.00045),   -- 진단
  ('03','01',  1000000,   3000000,   30000000, 2.50, 0.010, 0.00030),   -- 수술
  ('04','03',    10000,     30000,     100000, 180.0, 0.008, 0.00020),  -- 입원일당
@@ -602,7 +590,7 @@ INSERT INTO gen.sa_default VALUES
 CREATE TABLE gen.cov_factor (coverage_code text PRIMARY KEY, factor numeric);
 INSERT INTO gen.cov_factor VALUES
  ('MAIN_WL',1.0),('MAIN_WL_LS',0.85),('MAIN_TL',1.0),('MAIN_CI',1.3),('MAIN_CA',1.0),('MAIN_HL',0.5),('MAIN_AN',1.0),('MAIN_AN_IM',1.0),('MAIN_SV',1.0),('MAIN_ED',1.0),
- ('MAIN_VL',1.1),('MAIN_VLA',1.0),('MAIN_CH',0.6),('MAIN_MD',1.0),('MAIN_DT',1.0),('MAIN_LT',1.0),('MAIN_SN',1.6),('MAIN_GR',0.6),('MAIN_GA',0.15),('MAIN_PA',1.05),
+ ('MAIN_VL',1.1),('MAIN_VLA',1.0),('MAIN_CH',0.6),('MAIN_MD',1.0),('MAIN_DT',1.0),('MAIN_LT',1.0),('MAIN_SN',1.6),('MAIN_GR',2.4),('MAIN_GA',0.15),('MAIN_PA',1.05),
  ('R_ACC_DEATH',0.08),('R_DISAB',0.12),('R_CANCER',1.0),('R_CANCER_MINOR',0.15),('R_CANCER_HIGH',0.2),('R_STROKE',0.5),('R_STROKE_ALL',0.9),('R_AMI',0.45),('R_HEART',0.7),('R_CRIT_ILL',1.3),
  ('R_HOSP_DIS',1.0),('R_HOSP_ACC',0.5),('R_HOSP_GEN',0.6),('R_SURG_1_5',1.0),('R_SURG_ACC',0.5),('R_SURG_CANCER',0.4),('R_CANCER_TREAT',0.6),('R_TARGET_THERAPY',0.4),('R_WAIVER',1.0),
  ('R_FRACTURE',1.0),('R_BURN',0.5),('R_ER',0.3),('R_LTC',0.6),('R_DEMENTIA',0.5),('R_CHILD_CANCER',0.3),('R_CHILD_HOSP',0.7),('R_NEWBORN',0.3),('R_DENTAL_CONS',0.8),('R_DENTAL_IMPL',1.2),
@@ -661,7 +649,7 @@ WHERE t.product_category = p.product_category
 INSERT INTO product.risk_rate_table (table_code, gender, age, risk_type, rate_value, effective_from)
 SELECT t.code, g.gender, a.age, t.rtype,
        round((CASE t.rtype
-                WHEN '01' THEN 0.00025 * exp(0.085 * a.age) * CASE g.gender WHEN 'M' THEN 1.4 ELSE 1.0 END
+                WHEN '01' THEN LEAST(1.0, 0.000017 * exp(0.098 * a.age) * CASE g.gender WHEN 'M' THEN 1.5 ELSE 1.0 END)   -- 40세 남 0.13%, 80세 남 6.5% 수준
                 WHEN '02' THEN 0.00010 * exp(0.060 * a.age) * CASE g.gender WHEN 'F' THEN 1.15 ELSE 1.0 END
                 WHEN '03' THEN 0.02 + 0.0009 * a.age
                 ELSE 0.01 + 0.0006 * a.age END)::numeric, 8),
@@ -775,15 +763,16 @@ INSERT INTO common.batch_job_log (job_name, business_date, started_at, ended_at,
 SELECT j.name, d::date,
        d::date + j.start_time,
        d::date + j.start_time + make_interval(mins => 5 + floor(random() * 90)::int),
-       CASE WHEN random() < 0.985 THEN '01' ELSE '02' END,
+       CASE WHEN x.r < 0.985 THEN '01' ELSE '02' END,
        floor(random() * j.vol)::bigint,
-       CASE WHEN random() < 0.015 THEN 'ORA-00001 대체: duplicate key value violates unique constraint (재처리 완료)' END
+       CASE WHEN x.r >= 0.985 THEN (ARRAY['duplicate key value violates unique constraint (재처리 완료)','canceling statement due to lock timeout (재처리 완료)','대외기관 응답 지연으로 중단 (재처리 완료)'])[1 + floor((x.r - 0.985) / 0.005)::int] END   -- 실패 건에만 오류 메시지
 FROM generate_series(DATE '2024-01-01', gen.as_of(), interval '1 day') d
 CROSS JOIN (VALUES ('BAT_PREMIUM_COLLECT_CMS', interval '02:00', 800000), ('BAT_LAPSE_PROCESS', interval '03:00', 20000),
                    ('BAT_COMMISSION_CALC', interval '04:00', 300000), ('BAT_CLAIM_PAYOUT', interval '10:30', 5000),
                    ('BAT_NOTICE_SEND', interval '08:00', 50000), ('BAT_REINSURANCE_CESSION', interval '05:00', 10000),
                    ('BAT_GL_POSTING', interval '22:00', 200000), ('BAT_RESERVE_CALC', interval '23:00', 1500000),
                    ('BAT_CUSTOMER_SYNC', interval '01:00', 30000), ('BAT_AUDIT_ARCHIVE', interval '00:30', 100000)) j(name, start_time, vol)
+CROSS JOIN LATERAL (SELECT j.name AS k, d AS dt, random() AS r) x
 WHERE extract(isodow FROM d) < 6;
 
 ANALYZE common.code; ANALYZE common.region; ANALYZE sales.organization; ANALYZE sales.agent; ANALYZE common.app_user;

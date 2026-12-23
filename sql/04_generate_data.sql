@@ -103,9 +103,27 @@ SELECT cnt AS n_inv FROM gen.user_cnt WHERE role_code = 'INVESTIGATOR' \gset
 SELECT cnt AS n_branch_staff FROM gen.user_cnt WHERE role_code = 'BRANCH_STAFF' \gset
 SELECT count(*) AS n_users FROM common.app_user \gset
 CREATE TABLE gen.user_all AS SELECT row_number() OVER (ORDER BY user_id) idx, user_id, role_code FROM common.app_user;
-CREATE TABLE gen.diag_pool AS SELECT row_number() OVER (PARTITION BY claim_type ORDER BY code) idx, claim_type, code, name, accident_type FROM gen.diagnosis;
-INSERT INTO gen.diag_pool SELECT row_number() OVER () , '11', c, n, '01' FROM (VALUES ('K02.1','치아우식(상아질)'),('K04.7','치근단농양'),('K08.1','치아상실'),('K05.3','만성치주염')) v(c,n);
-CREATE TABLE gen.diag_cnt AS SELECT claim_type, count(*) cnt FROM gen.diag_pool GROUP BY 1;
+-- 진단코드 풀: 진단 계열(dx) × 성별. 담보와 무관하거나 성별에 맞지 않는 진단이 청구에 붙지 않게 한다.
+CREATE TABLE gen.dx_pool AS
+SELECT v.dx, g.gender, u.code, row_number() OVER (PARTITION BY v.dx, g.gender ORDER BY u.ord) AS idx, count(*) OVER (PARTITION BY v.dx, g.gender) AS cnt
+FROM (VALUES
+ ('CANCER','C16.9,C18.9,C22.0,C34.9,C50.9,C61'),                              -- 위·결장·간·폐·유방(여)·전립선(남)
+ ('CANCER_HIGH','C91.0'),('CANCER_MINOR','C73,D05.1'),                          -- 백혈병 / 갑상선·유방상피내암(여)
+ ('CRITICAL','C16.9,C34.9,C50.9,C61,I21.9,I61.9,I63.9'),                       -- 중대질병: 암·급성심근경색·뇌출혈·뇌경색
+ ('STROKE','I61.9'),('STROKE_ALL','I61.9,I63.9'),('AMI','I21.9'),('HEART','I20.0,I21.9'),
+ ('DEMENTIA','F03,G30.9,I63.9'),('CHILD','A09.9,J18.9,J45.9,C91.0'),('DENTAL','K02.1,K04.7,K05.3,K08.1'),
+ ('SURGERY','H25.9,K35.8,K80.2,M51.2,N20.0'),('HOSPITAL','A09.9,E11.9,I10,J18.9,J45.9,K29.7,K80.2,M51.2'),
+ ('FRACTURE','S32.0,S42.2,S52.5,S82.3'),('BURN','T22.2'),('INJURY','S06.0,S32.0,S42.2,S52.5,S72.0,S82.3,S93.4'),
+ ('DEATH','C16.9,C22.0,C34.9,I21.9,I61.9,I63.9,J18.9'),('DEATH_ACC','S02.9,S06.0,S27.3,S72.0')) v(dx, codes)
+CROSS JOIN LATERAL unnest(string_to_array(v.codes, ',')) WITH ORDINALITY AS u(code, ord)
+CROSS JOIN (VALUES ('M'),('F')) g(gender)
+WHERE NOT (g.gender = 'F' AND u.code = 'C61') AND NOT (g.gender = 'M' AND u.code IN ('C50.9','D05.1'));
+-- 담보별 진단 계열. 여기 없는 담보는 청구유형과 사고유형으로 정한다.
+CREATE TABLE gen.coverage_dx (coverage_code text PRIMARY KEY, dx text);
+INSERT INTO gen.coverage_dx VALUES
+ ('MAIN_CA','CANCER'),('R_CANCER','CANCER'),('R_SURG_CANCER','CANCER'),('R_CANCER_TREAT','CANCER'),('R_TARGET_THERAPY','CANCER'),('R_CANCER_HIGH','CANCER_HIGH'),('R_CHILD_CANCER','CANCER_HIGH'),('R_CANCER_MINOR','CANCER_MINOR'),
+ ('MAIN_CI','CRITICAL'),('R_CRIT_ILL','CRITICAL'),('R_STROKE','STROKE'),('R_STROKE_ALL','STROKE_ALL'),('R_AMI','AMI'),('R_HEART','HEART'),('MAIN_CH','CHILD'),('R_NEWBORN','CHILD'),('R_CHILD_HOSP','CHILD'),
+ ('MAIN_LT','DEMENTIA'),('R_LTC','DEMENTIA'),('R_DEMENTIA','DEMENTIA'),('MAIN_DT','DENTAL'),('R_DENTAL_CONS','DENTAL'),('R_DENTAL_IMPL','DENTAL'),('R_FRACTURE','FRACTURE'),('R_BURN','BURN');
 CREATE TABLE gen.hosp_pool AS SELECT row_number() OVER () idx, name FROM gen.hospital;
 SELECT count(*) AS n_hosp FROM gen.hosp_pool \gset
 CREATE TABLE gen.apt_name (name text);
@@ -139,11 +157,11 @@ SELECT g, 'CU' || lpad(g::text, 10, '0'),
        CASE WHEN x.ctype = '02' OR x.is_child THEN NULL WHEN x.r_inc < 0.25 THEN '01' WHEN x.r_inc < 0.55 THEN '02' WHEN x.r_inc < 0.82 THEN '03' WHEN x.r_inc < 0.95 THEN '04' ELSE '05' END,
        CASE WHEN x.r_vip < 0.88 THEN '01' WHEN x.r_vip < 0.96 THEN '02' WHEN x.r_vip < 0.99 THEN '03' ELSE '04' END,
        CASE WHEN x.ctype = '02' THEN CASE WHEN x.r_sts < 0.97 THEN '01' ELSE '04' END
-            WHEN x.r_sts < 0.955 THEN '01' WHEN x.r_sts < 0.985 THEN '02' WHEN x.r_sts < 0.995 AND NOT x.is_child THEN '03' ELSE '04' END,
-       CASE WHEN x.ctype = '01' AND NOT x.is_child AND x.r_sts >= 0.985 AND x.r_sts < 0.995 THEN gen.rdate(DATE '2019-06-01', gen.as_of() - 30) END,
+            WHEN x.r_sts < 0.930 THEN '01' WHEN x.r_sts < 0.955 THEN '02' WHEN x.r_sts < 0.995 AND NOT x.is_child THEN '03' ELSE '04' END,
+       CASE WHEN x.ctype = '01' AND NOT x.is_child AND x.r_sts >= 0.955 AND x.r_sts < 0.995 THEN gen.rdate(DATE '2019-06-01', gen.as_of() - 30) END,
        CASE WHEN x.r_ch < 0.50 THEN '01' WHEN x.r_ch < 0.78 THEN '02' WHEN x.r_ch < 0.86 THEN '03' WHEN x.r_ch < 0.93 THEN '04' WHEN x.r_ch < 0.97 THEN '05' ELSE '06' END,
        CASE WHEN x.r_mkt < 0.6 THEN 'Y' ELSE 'N' END,
-       x.created, x.created + make_interval(days => floor(random() * 200)::int)
+       x.created, LEAST(x.created + make_interval(days => floor(random() * 200)::int), gen.as_of()::timestamptz)
 FROM generate_series(1, :n_cust) g
 CROSS JOIN LATERAL (
     SELECT g AS k,
@@ -161,7 +179,7 @@ CROSS JOIN LATERAL (
            (gen.as_of() - make_interval(years => x0.age, days => floor(random() * 365)::int))::date AS birth,
            CASE WHEN x0.ctype = '02' THEN CASE WHEN random() < 0.5 THEN '(주)' || x0.corp_base ELSE x0.corp_base || '(주)' END END AS corp_name
 ) x
-JOIN gen.name_pool np ON np.id = 1 + ((g * 7919) % 20000)
+JOIN gen.name_pool np ON np.id = 1 + ((g::bigint * 7919) % 20000)   -- int4 곱셈은 SF 0.47 이상에서 범위를 넘는다
 LEFT JOIN gen.job_pool jp ON jp.idx = x.jidx;
 SELECT setval(pg_get_serial_sequence('customer.customer', 'customer_id'), :n_cust);
 
@@ -239,17 +257,24 @@ CROSS JOIN LATERAL (
 ) t
 WHERE t.r >= t.need AND c.customer_type = '01';
 
--- 고객관계: 성인 22% 배우자, 성인 12% 자녀(어린이 블록)
+-- 고객관계: 기혼 남녀를 나이순으로 짝지어 부부를 만들고, 어린이는 아버지와 24~38세 차이가 나는 부부의 자녀로 연결(배우자·부모 중복 없음)
+ANALYZE customer.customer;
+CREATE TABLE gen.couple AS
+SELECT rn, m.customer_id AS husband_id, f.customer_id AS wife_id, m.birth_date AS husband_birth
+FROM (SELECT customer_id, birth_date, row_number() OVER (ORDER BY birth_date, customer_id) AS rn FROM customer.customer WHERE customer_id > :n_child AND gender = 'M' AND marital_status = '02' AND customer_id % 2 = 0) m
+JOIN (SELECT customer_id, row_number() OVER (ORDER BY birth_date, customer_id) AS rn FROM customer.customer WHERE customer_id > :n_child AND gender = 'F' AND marital_status = '02' AND customer_id % 2 = 0) f USING (rn);
+CREATE INDEX ON gen.couple (husband_birth, rn);
+CREATE UNIQUE INDEX ON gen.couple (rn);
+ANALYZE gen.couple;
 INSERT INTO customer.customer_relation (customer_id, related_customer_id, relation_type)
-SELECT c.customer_id, x.spouse, '01'
-FROM customer.customer c
-CROSS JOIN LATERAL (SELECT c.customer_id AS k, random() r, :n_child + 1 + floor(random() * :n_adult)::bigint AS spouse) x
-WHERE c.customer_id > :n_child AND c.customer_id <= :n_child + :n_adult AND x.r < 0.22 AND x.spouse <> c.customer_id;
+SELECT husband_id, wife_id, '01' FROM gen.couple;
 INSERT INTO customer.customer_relation (customer_id, related_customer_id, relation_type)
-SELECT c.customer_id, x.child, '02'
+SELECT p.parent_id, c.customer_id, '02'
 FROM customer.customer c
-CROSS JOIN LATERAL (SELECT c.customer_id AS k, random() r, 1 + floor(random() * :n_child)::bigint AS child) x
-WHERE c.customer_id > :n_child AND c.customer_id <= :n_child + :n_adult AND x.r < 0.12 AND :n_child > 0;
+CROSS JOIN LATERAL (SELECT cp.rn FROM gen.couple cp WHERE cp.husband_birth <= c.birth_date - (8766 + c.customer_id * 7919 % 5114)::int ORDER BY cp.husband_birth DESC, cp.rn DESC LIMIT 1) t
+JOIN gen.couple k ON k.rn = GREATEST(1, t.rn - c.customer_id * 31 % 50)   -- 같은 부부에게 자녀가 몰리지 않도록 이웃한 부부로 분산
+CROSS JOIN LATERAL (VALUES (k.husband_id), (k.wife_id)) p(parent_id)
+WHERE c.customer_id <= :n_child AND c.customer_id % 10 < 6;
 -- 역방향(자녀→부모)
 INSERT INTO customer.customer_relation (customer_id, related_customer_id, relation_type)
 SELECT related_customer_id, customer_id, CASE relation_type WHEN '01' THEN '01' ELSE '03' END FROM customer.customer_relation;
@@ -303,7 +328,8 @@ SELECT row_number() OVER (ORDER BY application_date, g) AS application_id,
             WHEN r_freq < 0.80 THEN '01' WHEN r_freq < 0.85 THEN '02' WHEN r_freq < 0.90 THEN '03' ELSE '04' END AS payment_frequency,
        CASE WHEN product_category = '11' THEN '04' WHEN payment_term = 0 THEN '04'
             WHEN r_method < 0.70 THEN '01' WHEN r_method < 0.85 THEN '02' WHEN r_method < 0.88 THEN '03' WHEN r_method < 0.95 THEN '04' ELSE '05' END AS payment_method,
-       CASE WHEN application_date > gen.as_of() - 20 AND r_status < 0.5 THEN CASE WHEN r_status < 0.25 THEN '01' ELSE '02' END
+       CASE WHEN (application_date > gen.as_of() - 20 AND r_status < 0.5) OR application_date + r_days > gen.as_of()   -- 결정일이 기준일을 넘으면 아직 심사 중
+                 THEN CASE WHEN r_status < 0.25 THEN '01' ELSE '02' END
             WHEN r_status < 0.82 THEN '03' WHEN r_status < 0.88 THEN '04' WHEN r_status < 0.92 THEN '05' WHEN r_status < 0.95 THEN '06'
             WHEN r_status < 0.97 THEN '07' ELSE '03' END AS application_status,
        CASE WHEN application_date >= DATE '2021-01-01' THEN (r_elec < 0.65) ELSE (r_elec < 0.35) END AS is_electronic
@@ -311,6 +337,14 @@ FROM s2;
 CREATE INDEX ON gen.app_stage (application_id);
 ANALYZE gen.app_stage;
 SELECT count(*) AS n_app_real FROM gen.app_stage \gset
+-- 사망일이 마지막 청약보다 앞서는 고객은 생존으로 되돌린다. 사망한 사람의 신계약이 생기지 않고, 연도별 사망 건수는 보유계약 증가에 비례한다.
+UPDATE customer.customer c
+   SET death_date = NULL, customer_status = '01'
+  FROM (SELECT customer_id, max(application_date) AS last_dt
+          FROM (SELECT policyholder_customer_id AS customer_id, application_date FROM gen.app_stage
+                UNION ALL SELECT insured_customer_id, application_date FROM gen.app_stage) s
+         GROUP BY customer_id) a
+ WHERE a.customer_id = c.customer_id AND c.customer_status = '03' AND c.death_date <= a.last_dt + 45;
 
 INSERT INTO underwriting.application (application_id, application_no, product_id, product_version_id, policyholder_customer_id, insured_customer_id, agent_id, org_id, channel_type,
         application_date, receipt_date, insurance_term, payment_term, payment_frequency, payment_method, main_sum_assured, total_premium, first_premium_paid_yn, first_premium_paid_at,
@@ -351,27 +385,36 @@ FROM gen.app_insured ai
 JOIN product.product_coverage pc ON pc.product_version_id = ai.product_version_id
 JOIN product.coverage c ON c.coverage_id = pc.coverage_id
 JOIN gen.sa_default d ON d.benefit_type = c.benefit_type AND d.benefit_basis = c.benefit_basis
+CROSS JOIN LATERAL (SELECT ai.application_id + pc.coverage_id AS k, random() AS r_sel, random() AS r_sa, random() AS r_big) r
 CROSS JOIN LATERAL (
-    SELECT ai.application_id AS k, random() AS r_sel,
-           LEAST(pc.max_sum_assured, GREATEST(pc.min_sum_assured,
-                 CASE WHEN c.benefit_basis = '03' THEN round((pc.default_sum_assured * (ARRAY[0.5,1,1,1,1.5,2,3])[1 + floor(random()*7)::int])::numeric, -4)
-                      WHEN c.benefit_type = '01' THEN round((pc.default_sum_assured * (ARRAY[0.3,0.5,0.5,1,1,1,2,3])[1 + floor(random()*8)::int])::numeric, -6)
-                      WHEN pc.default_sum_assured >= 10000000 THEN round((pc.default_sum_assured * (ARRAY[0.5,1,1,1,1,2,3,5])[1 + floor(random()*8)::int])::numeric, -6)
-                      ELSE round((pc.default_sum_assured * (ARRAY[0.5,1,1,1,2,3])[1 + floor(random()*6)::int])::numeric, -5) END)) AS sa
+    SELECT LEAST(pc.max_sum_assured, GREATEST(pc.min_sum_assured,
+                 CASE WHEN c.benefit_basis = '03' THEN round((pc.default_sum_assured * (ARRAY[0.5,1,1,1,1.5,2,3])[1 + floor(r.r_sa*7)::int])::numeric, -4)
+                      -- 고액 계약(재보험 출재 대상): 개인 사망 주계약의 6%가 3억 초과, 그중 2%p가 5억 초과, 0.4%p가 10억 초과
+                      WHEN c.benefit_type = '01' AND c.coverage_type = '01' AND ai.product_category IN ('01','02','07') AND r.r_big < 0.060
+                           THEN pc.default_sum_assured * CASE WHEN r.r_big < 0.004 THEN (ARRAY[12,15,20,30])[1 + floor(r.r_sa*4)::int]
+                                                              WHEN r.r_big < 0.020 THEN (ARRAY[6,7,8,10])[1 + floor(r.r_sa*4)::int]
+                                                              ELSE (ARRAY[4,4,5,5])[1 + floor(r.r_sa*4)::int] END
+                      WHEN c.benefit_type = '01' THEN round((pc.default_sum_assured * (ARRAY[0.3,0.5,0.5,1,1,1,2,3])[1 + floor(r.r_sa*8)::int])::numeric, -6)
+                      -- 고액 진단담보 1.5% (암진단 Surplus 특약 대상)
+                      WHEN c.benefit_type = '02' AND pc.default_sum_assured >= 30000000 AND r.r_big < 0.015 THEN pc.max_sum_assured
+                      WHEN pc.default_sum_assured >= 10000000 THEN round((pc.default_sum_assured * (ARRAY[0.5,1,1,1,1,2,3,5])[1 + floor(r.r_sa*8)::int])::numeric, -6)
+                      ELSE round((pc.default_sum_assured * (ARRAY[0.5,1,1,1,2,3])[1 + floor(r.r_sa*6)::int])::numeric, -5) END)) AS sa
 ) x
 LEFT JOIN product.premium_rate pr ON pr.product_version_id = ai.product_version_id AND pr.coverage_id = pc.coverage_id
      AND pr.gender = COALESCE(ai.gender, 'M') AND pr.entry_age = ai.rate_age AND pr.insurance_term = ai.insurance_term AND pr.payment_term = ai.payment_term
      AND pr.smoker_class = CASE WHEN c.benefit_type IN ('01','02') AND ai.product_category NOT IN ('08','11','09') THEN CASE WHEN ai.smoker_yn = 'Y' THEN 'S' ELSE 'N' END ELSE 'A' END
-WHERE pc.is_mandatory OR x.r_sel < 0.40;
+WHERE pc.is_mandatory OR r.r_sel < 0.40;
 
--- 청약 합계보험료/주계약 가입금액 반영
+-- 청약 합계보험료/주계약 가입금액 반영. 가입금액 3억 초과는 언더라이터 심사 대상(규칙 SA_DEATH_300M)이므로 심사자를 배정한다.
 UPDATE underwriting.application a
-   SET total_premium = agg.total_premium, main_sum_assured = agg.main_sa
+   SET total_premium = agg.total_premium, main_sum_assured = agg.main_sa,
+       underwriter_user_id = CASE WHEN agg.main_sa > 300000000 THEN COALESCE(a.underwriter_user_id, up.user_id) ELSE a.underwriter_user_id END
   FROM (SELECT ac.application_id, sum(ac.premium) AS total_premium,
                max(CASE WHEN c.coverage_type = '01' THEN ac.sum_assured END) AS main_sa
           FROM underwriting.application_coverage ac
           JOIN product.coverage c ON c.coverage_id = ac.coverage_id
          GROUP BY ac.application_id) agg
+  JOIN gen.user_pool up ON up.role_code = 'UNDERWRITER' AND up.idx = 1 + (agg.application_id % :n_uw)
  WHERE agg.application_id = a.application_id;
 
 \echo '   고지/건강진단/인수심사'
@@ -380,14 +423,14 @@ SELECT s.application_id, s.insured_customer_id, q.qcode, q.ans,
        CASE WHEN q.ans = 'Y' THEN
             CASE q.qcode WHEN 'Q01' THEN (ARRAY['고혈압 약 복용 중','위염 진단 후 2주 약물치료','알레르기 비염 치료','당뇨 경계 소견으로 추적관찰'])[1 + floor(random()*4)::int]
                          WHEN 'Q02' THEN '건강검진 후 갑상선 결절 재검 권고'
-                         WHEN 'Q03' THEN (ARRAY['2023년 충수염 수술(3일 입원)','2022년 무릎 관절경 수술','2024년 담낭절제술'])[1 + floor(random()*3)::int]
-                         WHEN 'Q04' THEN (ARRAY['2021년 갑상선암 진단(수술 완료)','2020년 협심증 진단 후 스텐트 시술'])[1 + floor(random()*2)::int]
+                         WHEN 'Q03' THEN (extract(year FROM s.application_date)::int - 1 - floor(random()*4)::int) || (ARRAY['년 충수염 수술(3일 입원)','년 무릎 관절경 수술','년 담낭절제술'])[1 + floor(random()*3)::int]
+                         WHEN 'Q04' THEN (extract(year FROM s.application_date)::int - 1 - floor(random()*4)::int) || (ARRAY['년 갑상선암 진단(수술 완료)','년 협심증 진단 후 스텐트 시술'])[1 + floor(random()*2)::int]
                          WHEN 'Q05' THEN (ARRAY['고지혈증약(스타틴) 복용','고혈압약 복용','갑상선호르몬제 복용'])[1 + floor(random()*3)::int]
                          WHEN 'Q06' THEN '1일 ' || (5 + floor(random()*15))::int || '개비, ' || (3 + floor(random()*20))::int || '년'
                          WHEN 'Q07' THEN '주 ' || (1 + floor(random()*4))::int || '회, 소주 1병 이내'
                          WHEN 'Q08' THEN (ARRAY['스쿠버다이빙(취미)','오토바이 배달 업무','암벽등반 동호회'])[1 + floor(random()*3)::int]
                          WHEN 'Q09' THEN '청각장애 4급'
-                         ELSE '2026년 하반기 미국 1년 연수 예정' END END,
+                         ELSE (extract(year FROM s.application_date)::int + 1) || '년 미국 1년 연수 예정' END END,
        s.application_date::timestamp + interval '10 hours'
 FROM gen.app_stage s
 JOIN gen.app_insured ai ON ai.application_id = s.application_id
@@ -406,7 +449,7 @@ CROSS JOIN LATERAL (
 WHERE q.r >= q.need;
 
 INSERT INTO underwriting.medical_exam (application_id, insured_customer_id, exam_date, exam_type, hospital_name, height_cm, weight_kg, systolic_bp, diastolic_bp, fasting_glucose, total_cholesterol, result_code, remarks)
-SELECT s.application_id, s.insured_customer_id, s.application_date + 3 + (s.r_days % 7),
+SELECT s.application_id, s.insured_customer_id, LEAST(gen.as_of(), s.application_date + 3 + (s.r_days % 7)),
        CASE WHEN x.r1 < 0.6 THEN '01' WHEN x.r1 < 0.85 THEN '02' ELSE '03' END,
        CASE WHEN x.r1 < 0.6 THEN '(주)한국메디컬서비스 방문검진' ELSE hp.name END,
        round((CASE ai.gender WHEN 'F' THEN 160 ELSE 172 END + (x.r2 - 0.5) * 16)::numeric, 1),
@@ -423,14 +466,15 @@ WHERE s.application_status NOT IN ('01','02','06','07')
 
 INSERT INTO underwriting.underwriting_decision (application_id, decision_seq, decision_type, underwriter_user_id, decision_code, loading_rate, exclusion_coverage_id, exclusion_period_months, applied_rule_ids, decided_at, comments)
 SELECT s.application_id, 1,
-       CASE WHEN s.application_status = '03' AND x.r1 < 0.72 THEN '01' WHEN x.r1 < 0.90 THEN '02' ELSE '03' END,
-       CASE WHEN s.application_status = '03' AND x.r1 < 0.72 THEN NULL ELSE a.underwriter_user_id END,
+       CASE WHEN a.main_sum_assured > 500000000 THEN '03' WHEN a.main_sum_assured > 300000000 THEN '02' WHEN y.is_auto THEN '01' WHEN x.r1 < 0.90 THEN '02' ELSE '03' END,
+       CASE WHEN y.is_auto THEN NULL ELSE a.underwriter_user_id END,
        CASE s.application_status WHEN '03' THEN '01' WHEN '06' THEN '01' WHEN '05' THEN '05' WHEN '07' THEN '06'
             ELSE CASE WHEN x.r2 < 0.60 THEN '02' WHEN x.r2 < 0.90 THEN '03' ELSE '04' END END,
        CASE WHEN s.application_status = '04' AND x.r2 < 0.60 THEN (ARRAY[25,50,75,100])[1 + floor(x.r3 * 4)::int] END,
        CASE WHEN s.application_status = '04' AND x.r2 >= 0.60 AND x.r2 < 0.90 THEN (SELECT coverage_id FROM product.coverage WHERE coverage_code = 'R_HOSP_DIS') END,
        CASE WHEN s.application_status = '04' AND x.r2 >= 0.60 AND x.r2 < 0.90 THEN (ARRAY[12,24,36,60])[1 + floor(x.r3 * 4)::int] END,
-       CASE WHEN s.application_status = '03' AND x.r1 < 0.72 THEN ARRAY[(SELECT rule_id FROM product.underwriting_rule WHERE rule_code = 'ELECTRONIC_AUTO')]
+       CASE WHEN y.is_auto THEN ARRAY[(SELECT rule_id FROM product.underwriting_rule WHERE rule_code = 'ELECTRONIC_AUTO')]
+            WHEN a.main_sum_assured > 300000000 THEN ARRAY[(SELECT rule_id FROM product.underwriting_rule WHERE rule_code = CASE WHEN a.main_sum_assured > 500000000 THEN 'SA_DEATH_500M' ELSE 'SA_DEATH_300M' END)]
             ELSE ARRAY[1 + floor(x.r3 * 20)::int, 1 + floor(x.r4 * 20)::int] END,
        COALESCE(a.decision_date, s.application_date + 1)::timestamp + interval '14 hours',
        CASE s.application_status WHEN '04' THEN CASE WHEN x.r2 < 0.60 THEN 'BMI 및 혈압 소견으로 사망담보 할증 적용' WHEN x.r2 < 0.90 THEN '고지사항(입원이력) 관련 질병입원 특약 부담보' ELSE '누적 가입금액 한도 초과로 감액 승낙' END
@@ -439,82 +483,210 @@ SELECT s.application_id, 1,
 FROM gen.app_stage s
 JOIN underwriting.application a ON a.application_id = s.application_id
 CROSS JOIN LATERAL (SELECT s.application_id AS k, random() r1, random() r2, random() r3, random() r4) x
+CROSS JOIN LATERAL (SELECT s.application_status = '03' AND x.r1 < 0.72 AND a.main_sum_assured <= 300000000 AS is_auto) y   -- 가입금액 3억 초과는 자동심사 불가
 WHERE s.application_status NOT IN ('01','02');
 -- 2차 심사(보류→최종) 10%
 INSERT INTO underwriting.underwriting_decision (application_id, decision_seq, decision_type, underwriter_user_id, decision_code, decided_at, comments)
 SELECT d.application_id, 2, '02', d.underwriter_user_id, CASE WHEN a.application_status = '05' THEN '05' ELSE '01' END,
-       d.decided_at + interval '3 days', '추가 서류 검토 후 최종 결정'
+       LEAST(d.decided_at + interval '3 days', gen.as_of() + interval '18 hours'), '추가 서류 검토 후 최종 결정'
 FROM underwriting.underwriting_decision d
 JOIN underwriting.application a ON a.application_id = d.application_id
 CROSS JOIN LATERAL (SELECT d.decision_id AS k, random() r) x
 WHERE d.decision_seq = 1 AND a.application_status IN ('04','05') AND x.r < 0.25;
 
 -- ============================================================================
--- 3. 보험계약 / 관계자 / 계약담보 / 상태이력
+-- 3. 보험계약 / 수납이력 / 관계자 / 계약담보 / 상태이력
+--    수납이력을 계약보다 먼저 만들어, 계약의 납입회차·납입누계·해약환급금을 실제 수납액으로 산출한다.
 -- ============================================================================
 \echo '3. 보험계약 생성'
+-- 유지율 곡선: 경과월(m0~m1) 구간의 누적 유지율(s0→s1). 금융감독원 2025년 발표치(13회차 87.9%, 25회차 73.8%, 61회차 45.7%)를 기준점으로 쓰고 나머지는 보간
+-- 계약연도와 무관한 고정 곡선이므로 계약연도(코호트)별 유지율을 그대로 비교할 수 있다.
+CREATE TABLE gen.persistency_curve (m0 float8, s0 float8, m1 float8, s1 float8);
+INSERT INTO gen.persistency_curve VALUES
+ (1.5, 1.000, 13, 0.879), (13, 0.879, 25, 0.738), (25, 0.738, 37, 0.600), (37, 0.600, 49, 0.520), (49, 0.520, 61, 0.457), (61, 0.457, 85, 0.390), (85, 0.390, 121, 0.330);
+-- 채널별 해지 강도(1 = 평균): 25회차 유지율이 전속 72.5%, GA 74.5%, 방카 79.5% 수준이 되도록 설정
+CREATE TABLE gen.channel_lapse_factor (channel_type text PRIMARY KEY, factor float8);
+INSERT INTO gen.channel_lapse_factor VALUES ('01', 1.06), ('02', 0.97), ('03', 0.76), ('04', 1.35), ('05', 0.90), ('06', 0.50);
+
+-- [eff, until] 구간에 도래하는 납입회차 수 (freq 개월 주기, eff 가 1회차)
+CREATE OR REPLACE FUNCTION gen.inst_count(eff date, until date, freq int) RETURNS int LANGUAGE sql IMMUTABLE AS $$
+  SELECT CASE WHEN until < eff THEN 0
+              ELSE ((extract(year FROM until)::int - extract(year FROM eff)::int) * 12 + extract(month FROM until)::int - extract(month FROM eff)::int) / freq
+                 + CASE WHEN (eff + make_interval(months => ((extract(year FROM until)::int - extract(year FROM eff)::int) * 12 + extract(month FROM until)::int - extract(month FROM eff)::int) / freq * freq))::date <= until THEN 1 ELSE 0 END
+         END $$;
+
+ANALYZE underwriting.application; ANALYZE underwriting.application_coverage; ANALYZE underwriting.underwriting_decision;
+-- 할증 승낙 건의 할증 반영 보험료 (계약보험료 = 계약담보 보험료 합계가 되도록)
+CREATE TABLE gen.loaded_premium AS
+SELECT ac.application_id, sum(CASE WHEN c.benefit_type IN ('01','02') THEN round(ac.premium * (1 + ud.loading_rate / 100.0), -1) ELSE ac.premium END) AS total_premium
+FROM underwriting.underwriting_decision ud
+JOIN underwriting.application_coverage ac ON ac.application_id = ud.application_id
+JOIN product.coverage c ON c.coverage_id = ac.coverage_id
+WHERE ud.decision_seq = 1 AND ud.decision_code = '02'
+GROUP BY ac.application_id;
+
 CREATE TABLE gen.policy_stage AS
 WITH appr AS (
     SELECT s.application_id, s.product_id, s.product_version_id, s.product_category, s.product_type, s.product_code, s.policyholder_customer_id, s.insured_customer_id,
            s.agent_id, s.org_id, s.channel_type, s.insurance_term, s.payment_term, s.payment_frequency, s.payment_method, s.application_status,
-           a.decision_date AS contract_date, a.total_premium, a.main_sum_assured,
+           a.decision_date AS contract_date, COALESCE(lp.total_premium, a.total_premium) AS total_premium, a.main_sum_assured,
            c.customer_status AS insured_status, c.death_date AS insured_death_date
     FROM gen.app_stage s
     JOIN underwriting.application a ON a.application_id = s.application_id
     JOIN customer.customer c ON c.customer_id = s.insured_customer_id
+    LEFT JOIN gen.loaded_premium lp ON lp.application_id = s.application_id
     WHERE s.application_status IN ('03','04')
 ),
 d1 AS (
-    SELECT appr.*, x.r_term, x.r_type, x.r_when, x.r_reinst, x.r_bucket, x.r_wd, x.r_death, x.r_sur,
+    SELECT appr.*, x.r_type, x.r_when, x.r_reinst, x.r_bucket, x.r_wd, x.r_sur,
            appr.contract_date AS effective_date,
            CASE WHEN appr.insurance_term = 999 THEN NULL ELSE appr.contract_date + make_interval(years => appr.insurance_term) END::date AS maturity_date,
            CASE WHEN appr.payment_term = 0 THEN appr.contract_date ELSE (appr.contract_date + make_interval(years => appr.payment_term))::date END AS payment_end_date,
-           (gen.as_of() - appr.contract_date) AS elapsed_days
+           (gen.as_of() - appr.contract_date) AS elapsed_days,
+           CASE appr.payment_frequency WHEN '01' THEN 1 WHEN '02' THEN 3 WHEN '03' THEN 6 WHEN '04' THEN 12 END AS freq_months,
+           -- 유지율 곡선에서 뽑은 중도 종료일(NULL = 곡선 끝까지 유지)
+           appr.contract_date + round((pc.m0 + (pc.s0 - x.u) / (pc.s0 - pc.s1) * (pc.m1 - pc.m0)) * 30.4375)::int AS term_date
     FROM appr
-    CROSS JOIN LATERAL (SELECT appr.application_id AS k, random() r_term, random() r_type, random() r_when, random() r_reinst, random() r_bucket, random() r_wd, random() r_death, random() r_sur) x
+    JOIN gen.channel_lapse_factor lf ON lf.channel_type = appr.channel_type
+    CROSS JOIN LATERAL (SELECT appr.application_id AS k, power(random(), 1 / lf.factor) AS u, random() r_type, random() r_when, random() r_reinst, random() r_bucket, random() r_wd, random() r_sur) x
+    LEFT JOIN gen.persistency_curve pc ON x.u <= pc.s0 AND x.u > pc.s1
 ),
-d2 AS (
+d2 AS (   -- 보험료를 내고 있는 계약만 실효될 수 있다: 월납은 2회 연속 미납 시점, 그 외 주기는 1회 미납 후 45~64일
     SELECT d1.*,
-      CASE
-        WHEN r_wd < 0.015 AND elapsed_days > 20 THEN '07'                                                          -- 청약철회
-        WHEN insured_status = '03' AND insured_death_date > effective_date AND insured_death_date <= gen.as_of() THEN '06' -- 사망 소멸
-        WHEN maturity_date IS NOT NULL AND maturity_date <= gen.as_of() AND r_term >= 0.35 THEN '05'               -- 만기
-        WHEN elapsed_days > 45 AND r_term < LEAST(0.55, 0.16 * power(elapsed_days / 365.25, 0.75)) THEN
-             CASE WHEN r_type < 0.68 THEN '04' WHEN r_type < 0.93 THEN '03' ELSE '04' END                          -- 해지 / 실효 / 실효후해지
-        WHEN payment_term > 0 AND payment_end_date <= gen.as_of() THEN '02'                                        -- 납입완료
-        WHEN payment_term = 0 THEN '02'
-        ELSE '01' END AS policy_status
+           (freq_months IS NOT NULL AND term_date < payment_end_date
+            AND term_date >= (effective_date + make_interval(months => GREATEST(2, freq_months), days => 10))::date) AS can_lapse,
+           CASE WHEN freq_months = 1 THEN term_date
+                WHEN freq_months > 1 THEN LEAST(gen.as_of(), (effective_date + make_interval(months => (gen.inst_count(effective_date, term_date, freq_months) - 1) * freq_months))::date + 45 + floor(r_when * 20)::int) END AS lapse_at,
+           LEAST(elapsed_days, payment_end_date - effective_date) AS pay_days
     FROM d1
 ),
 d3 AS (
     SELECT d2.*,
+      CASE
+        WHEN r_wd < 0.015 AND elapsed_days > 20 THEN '07'                                                                    -- 청약철회
+        WHEN insured_status = '03' AND insured_death_date > effective_date AND insured_death_date <= gen.as_of()
+             AND insured_death_date < LEAST(term_date, maturity_date, DATE '9999-12-31') THEN '06'                            -- 사망 소멸
+        WHEN term_date <= gen.as_of() AND term_date < COALESCE(maturity_date, DATE '9999-12-31') THEN
+             CASE WHEN can_lapse AND r_type >= 0.68 AND NOT (r_type >= 0.93 AND lapse_at + 60 <= gen.as_of()) THEN '03'       -- 실효
+                  ELSE '04' END                                                                                              -- 해지 / 실효 후 해지
+        WHEN maturity_date <= gen.as_of() THEN '05'                                                                          -- 만기
+        WHEN payment_term = 0 OR payment_end_date <= gen.as_of() THEN '02'                                                   -- 납입완료
+        ELSE '01' END AS policy_status
+    FROM d2
+),
+d4 AS (
+    SELECT d3.*,
+           (policy_status = '04' AND can_lapse AND r_type >= 0.93) AS lapsed_then_surrendered,
+           (policy_status IN ('01','02') AND freq_months = 1 AND pay_days > 400 AND r_reinst < 0.024) AS reinstated
+    FROM d3
+),
+d5 AS (
+    SELECT d4.*,
       CASE policy_status
         WHEN '07' THEN effective_date + 3 + floor(r_when * 12)::int
         WHEN '06' THEN insured_death_date
         WHEN '05' THEN maturity_date
-        WHEN '04' THEN LEAST(COALESCE(maturity_date, gen.as_of()) - 1, effective_date + 45 + floor(r_when * (elapsed_days - 45))::int)
-        WHEN '03' THEN LEAST(COALESCE(maturity_date, gen.as_of()) - 1, effective_date + 45 + floor(r_when * (elapsed_days - 45))::int)
-        ELSE NULL END AS end_date,
-      CASE WHEN policy_status = '04' THEN CASE WHEN r_type >= 0.93 THEN '02' WHEN r_sur < 0.03 THEN '06' ELSE '01' END
+        WHEN '04' THEN CASE WHEN lapsed_then_surrendered THEN LEAST(lapse_at + 60, maturity_date - 1) ELSE term_date END
+        WHEN '03' THEN lapse_at END AS end_date,
+      CASE WHEN policy_status = '04' THEN CASE WHEN lapsed_then_surrendered THEN '02' WHEN r_sur < 0.03 THEN '06' ELSE '01' END
            WHEN policy_status = '05' THEN '03' WHEN policy_status = '06' THEN '04' WHEN policy_status = '07' THEN '05' END AS termination_reason_code,
-      (policy_status IN ('01','02') AND elapsed_days > 400 AND r_reinst < 0.02) AS reinstated
-    FROM d2
+      CASE WHEN policy_status = '03' OR lapsed_then_surrendered THEN lapse_at
+           WHEN reinstated THEN effective_date + 75 + floor(r_when * (pay_days - 255))::int END AS lapse_date
+    FROM d4
+),
+d6 AS (
+    SELECT d5.*,
+           CASE WHEN reinstated THEN lapse_date + 30 + floor(r_when * 120)::int END AS reinst_date,
+           CASE WHEN policy_status IN ('04','05','06','07') THEN end_date END AS termination_date,
+           -- 청구 마감일: 실효 계약은 실효일, 그 외는 종료일·납입완료일·기준일 중 이른 날
+           CASE WHEN policy_status = '07' THEN effective_date
+                WHEN lapse_date IS NOT NULL AND NOT reinstated THEN lapse_date
+                ELSE LEAST(COALESCE(end_date, gen.as_of()), payment_end_date - 1, gen.as_of()) END AS pay_until
+    FROM d5
+),
+d7 AS (
+    SELECT d6.*, CASE WHEN freq_months IS NULL THEN 1 ELSE gen.inst_count(effective_date, pay_until, freq_months) END AS inst_last FROM d6
 )
 SELECT row_number() OVER (ORDER BY contract_date, application_id) AS policy_id,
-       d3.*,
-       CASE WHEN policy_status = '03' THEN end_date
-            WHEN policy_status = '04' AND termination_reason_code = '02' THEN end_date - 60
-            WHEN reinstated THEN effective_date + 60 + floor(r_when * (elapsed_days - 240))::int END AS lapse_date,
-       CASE WHEN policy_status IN ('04','05','06','07') THEN end_date END AS termination_date,
-       CASE payment_frequency WHEN '01' THEN 1 WHEN '02' THEN 3 WHEN '03' THEN 6 WHEN '04' THEN 12 ELSE NULL END AS freq_months,
-       -- 납입 종료 기준일(수납이력 마감): 실효/종료/납입완료 중 이른 날
-       LEAST(COALESCE(end_date, gen.as_of()), payment_end_date - 1, gen.as_of()) AS pay_until
-FROM d3;
+       d7.*,
+       -- 연체 회차 구간: 실효 계약은 마지막 2회(월납) / 1회(그 외), 부활 계약은 실효 직전 2회부터 부활일까지
+       CASE WHEN reinstated THEN gen.inst_count(effective_date, lapse_date, 1) - 1
+            WHEN lapse_date IS NOT NULL THEN inst_last - CASE WHEN freq_months = 1 THEN 1 ELSE 0 END END AS od_from,
+       CASE WHEN reinstated THEN gen.inst_count(effective_date, reinst_date, 1)
+            WHEN lapse_date IS NOT NULL THEN inst_last END AS od_to
+FROM d7;
 CREATE INDEX ON gen.policy_stage (policy_id);
 CREATE INDEX ON gen.policy_stage (application_id);
 ANALYZE gen.policy_stage;
 SELECT count(*) AS n_pol FROM gen.policy_stage \gset
 \echo '   계약 수' :n_pol
+
+\echo '   납입계좌'
+INSERT INTO billing.payment_account (policy_id, customer_id, payment_method, bank_code, bank_name, account_no_masked, account_no_hash, holder_name, transfer_day, is_active, valid_from, valid_to)
+SELECT ps.policy_id, ps.policyholder_customer_id, ps.payment_method,
+       COALESCE(bp.bank_code, cp.bank_code), COALESCE(bp.bank_name, cp.bank_name),
+       CASE WHEN ps.payment_method = '02' THEN lpad(floor(x.r1 * 10000)::text, 4, '0') || '-****-****-' || lpad(floor(x.r2 * 10000)::text, 4, '0') ELSE gen.acct_masked() END,
+       encode(sha256(('ACCT-' || ps.policy_id || '-' || x.r1)::bytea), 'hex'),
+       c.customer_name, (ARRAY[5,10,15,20,25])[1 + floor(x.r3 * 5)::int], true, ps.effective_date, NULL
+FROM gen.policy_stage ps
+JOIN customer.customer c ON c.customer_id = ps.policyholder_customer_id
+CROSS JOIN LATERAL (SELECT ps.policy_id AS k, random() r1, random() r2, random() r3, 1 + floor(random() * 19)::int AS bidx, 1 + floor(random() * 8)::int AS cidx) x
+LEFT JOIN gen.bank_pool bp ON ps.payment_method IN ('01','05') AND bp.idx = x.bidx
+LEFT JOIN gen.card_pool cp ON ps.payment_method = '02' AND cp.idx = x.cidx
+WHERE ps.payment_method IN ('01','02','05');
+-- 과거 계좌(변경 이력) 10%
+INSERT INTO billing.payment_account (policy_id, customer_id, payment_method, bank_code, bank_name, account_no_masked, account_no_hash, holder_name, transfer_day, is_active, valid_from, valid_to)
+SELECT pa.policy_id, pa.customer_id, '01', bp.bank_code, bp.bank_name, gen.acct_masked(), encode(sha256(('OLD-' || pa.account_id)::bytea), 'hex'), pa.holder_name, pa.transfer_day, false,
+       pa.valid_from, LEAST(gen.as_of() - 1, pa.valid_from + 200 + floor(x.r * 600)::int)
+FROM billing.payment_account pa
+CROSS JOIN LATERAL (SELECT pa.account_id AS k, random() r0, random() r, 1 + floor(random() * 19)::int AS bidx) x
+JOIN gen.bank_pool bp ON bp.idx = x.bidx
+WHERE x.r0 < 0.10 AND pa.valid_from + 200 < gen.as_of();
+UPDATE billing.payment_account pa SET valid_from = o.valid_to + 1
+  FROM (SELECT policy_id, max(valid_to) AS valid_to FROM billing.payment_account WHERE NOT is_active GROUP BY policy_id) o
+ WHERE pa.policy_id = o.policy_id AND pa.is_active;
+ANALYZE billing.payment_account;
+
+\echo '   보험료수납이력 (최대 볼륨)'
+INSERT INTO billing.premium_payment (policy_id, installment_no, due_date, premium_amount, paid_amount, payment_status, paid_at, payment_method, bank_code, receipt_no, retry_count, arrears_days)
+SELECT ps.policy_id, n.no, d.due_date, ps.total_premium,
+       CASE WHEN x.st IN ('01','06') THEN ps.total_premium WHEN x.st = '03' THEN round(ps.total_premium * 0.5, -1) ELSE 0 END,
+       x.st,
+       CASE WHEN x.st IN ('01','03','06') THEN y.paid_date + make_interval(hours => 9 + floor(x.r * 9)::int, mins => floor(x.r * 59)::int) END,
+       ps.payment_method, pa.bank_code,
+       CASE WHEN x.st IN ('01','03','06') THEN 'R' || to_char(d.due_date, 'YYYYMMDD') || lpad(ps.policy_id::text, 10, '0') || lpad(n.no::text, 3, '0') END,
+       CASE WHEN x.st = '02' THEN LEAST(3, (gen.as_of() - d.due_date) / 7) WHEN y.paid_date - d.due_date > 4 THEN LEAST(5, 1 + (y.paid_date - d.due_date) / 7) ELSE 0 END,
+       CASE WHEN x.st = '02' THEN GREATEST(0, LEAST(COALESCE(ps.lapse_date, gen.as_of()), gen.as_of()) - d.due_date) WHEN x.st IN ('01','03') THEN y.paid_date - d.due_date ELSE 0 END
+FROM gen.policy_stage ps
+LEFT JOIN billing.payment_account pa ON pa.policy_id = ps.policy_id AND pa.is_active
+-- 온라인 보관 구간(2024-01~) 직전 회차부터 생성하고 납입기일로 거른다
+CROSS JOIN LATERAL generate_series(GREATEST(1, ((2024 - extract(year FROM ps.effective_date)::int) * 12 + 1 - extract(month FROM ps.effective_date)::int) / ps.freq_months), ps.inst_last) AS n(no)
+CROSS JOIN LATERAL (SELECT (ps.effective_date + make_interval(months => (n.no - 1) * ps.freq_months))::date AS due_date) d
+CROSS JOIN LATERAL (
+    SELECT n.no AS k, random() AS r,
+           CASE
+             WHEN ps.policy_status = '07' THEN '06'                                                          -- 청약철회: 초회보험료 수납 후 환급
+             WHEN n.no BETWEEN ps.od_from AND ps.od_to THEN CASE WHEN ps.reinstated THEN '01' ELSE '02' END  -- 실효 직전 미납 / 부활 시 연체분 일괄 납입
+             WHEN n.no = 1 THEN '01'                                                                         -- 초회보험료
+             WHEN d.due_date > gen.as_of() - 12 THEN CASE WHEN random() < 0.85 THEN '01' ELSE '02' END       -- 최근 청구분(출금 대기 포함)
+             WHEN d.due_date > gen.as_of() - 62 THEN CASE WHEN random() < 0.97 THEN '01' ELSE '02' END       -- 납입 유예기간 안의 연체
+             ELSE CASE WHEN random() < 0.994 THEN '01' WHEN random() < 0.6 THEN '03' ELSE '04' END
+           END AS st,
+           CASE WHEN n.no = 1 OR random() < 0.80 THEN 0 WHEN random() < 0.6 THEN 1 + floor(random() * 4)::int ELSE 5 + floor(random() * 20)::int END AS delay
+) x
+CROSS JOIN LATERAL (SELECT CASE WHEN ps.reinstated AND n.no BETWEEN ps.od_from AND ps.od_to THEN ps.reinst_date ELSE LEAST(gen.as_of(), d.due_date + x.delay) END AS paid_date) y
+WHERE ps.freq_months IS NOT NULL AND d.due_date >= DATE '2024-01-01';
+-- 일시납: 초회 1건
+INSERT INTO billing.premium_payment (policy_id, installment_no, due_date, premium_amount, paid_amount, payment_status, paid_at, payment_method, bank_code, receipt_no, retry_count, arrears_days)
+SELECT ps.policy_id, 1, ps.effective_date, ps.total_premium, ps.total_premium, CASE WHEN ps.policy_status = '07' THEN '06' ELSE '01' END, ps.effective_date::timestamp + interval '11 hours', ps.payment_method, NULL,
+       'R' || to_char(ps.effective_date, 'YYYYMMDD') || lpad(ps.policy_id::text, 10, '0') || '001', 0, 0
+FROM gen.policy_stage ps WHERE ps.freq_months IS NULL AND ps.effective_date >= DATE '2024-01-01';
+
+-- 온라인 수납 집계. 그 이전(아카이브 구간) 회차는 정상 납입으로 본다.
+CREATE TABLE gen.paid_stage AS
+SELECT policy_id, min(installment_no) AS first_no, count(*) FILTER (WHERE payment_status IN ('01','04','06')) AS paid_cnt, sum(paid_amount) AS paid_amount
+FROM billing.premium_payment GROUP BY policy_id;
+ANALYZE gen.paid_stage; ANALYZE billing.premium_payment;
 
 INSERT INTO policy.policy (policy_id, policy_no, application_id, product_id, product_version_id, policyholder_customer_id, insured_customer_id, agent_id, org_id, channel_type, ifrs17_group_id,
         contract_date, issue_date, effective_date, maturity_date, payment_end_date, insurance_term, payment_term, payment_frequency, payment_method,
@@ -522,26 +694,23 @@ INSERT INTO policy.policy (policy_id, policy_no, application_id, product_id, pro
         paid_installments, accumulated_premium, cash_value, reinstatement_count, currency_code, created_at, updated_at)
 SELECT ps.policy_id, 'P' || to_char(ps.contract_date, 'YYYY') || lpad(ps.policy_id::text, 10, '0'), ps.application_id, ps.product_id, ps.product_version_id,
        ps.policyholder_customer_id, ps.insured_customer_id, ps.agent_id, ps.org_id, ps.channel_type, ig.group_id,
-       ps.contract_date, ps.contract_date + 3, ps.effective_date, ps.maturity_date, ps.payment_end_date, ps.insurance_term, ps.payment_term, ps.payment_frequency, ps.payment_method,
+       ps.contract_date, LEAST(gen.as_of(), ps.contract_date + 3), ps.effective_date, ps.maturity_date, ps.payment_end_date, ps.insurance_term, ps.payment_term, ps.payment_frequency, ps.payment_method,
        ps.total_premium,
        CASE ps.payment_frequency WHEN '01' THEN ps.total_premium * 12 WHEN '02' THEN ps.total_premium * 4 WHEN '03' THEN ps.total_premium * 2 WHEN '04' THEN ps.total_premium ELSE round(ps.total_premium * 0.1) END,
        ps.main_sum_assured, ps.policy_status,
-       COALESCE(ps.end_date, ps.lapse_date, CASE WHEN ps.policy_status = '02' THEN ps.payment_end_date END, ps.effective_date),
+       COALESCE(ps.end_date, ps.reinst_date, CASE WHEN ps.policy_status = '02' THEN ps.payment_end_date END, ps.effective_date),
        ps.lapse_date, ps.termination_date, ps.termination_reason_code,
-       inst.paid_installments,
-       inst.paid_installments * ps.total_premium,
+       inst.paid_installments, inst.accumulated_premium,
        CASE WHEN ps.policy_status = '07' THEN 0
-            ELSE round(inst.paid_installments * ps.total_premium * COALESCE(rf.surrender_rate, 0.5)) END,
+            ELSE round(inst.accumulated_premium * COALESCE(rf.surrender_rate, 0.5)) END,
        CASE WHEN ps.reinstated THEN 1 ELSE 0 END,
-       'KRW', ps.contract_date::timestamp + interval '15 hours', COALESCE(ps.end_date, ps.lapse_date, ps.contract_date)::timestamp + interval '16 hours'
+       'KRW', ps.contract_date::timestamp + interval '15 hours', COALESCE(ps.end_date, ps.reinst_date, ps.contract_date)::timestamp + interval '16 hours'
 FROM gen.policy_stage ps
 LEFT JOIN accounting.ifrs17_contract_group ig ON ig.product_id = ps.product_id AND ig.cohort_year = extract(year FROM ps.contract_date)
      AND ig.profitability_bucket = CASE WHEN ps.product_category IN ('09','11') AND ps.r_bucket < 0.3 THEN '02' ELSE '01' END
-CROSS JOIN LATERAL (
-    SELECT CASE WHEN ps.freq_months IS NULL THEN 1
-                ELSE LEAST(CASE WHEN ps.payment_term = 0 THEN 1 ELSE ps.payment_term * 12 / ps.freq_months END,
-                           GREATEST(0, ((extract(year FROM age(ps.pay_until, ps.effective_date)) * 12 + extract(month FROM age(ps.pay_until, ps.effective_date)))::int / ps.freq_months) + 1)) END::int AS paid_installments
-) inst
+LEFT JOIN gen.paid_stage pd ON pd.policy_id = ps.policy_id
+CROSS JOIN LATERAL (SELECT LEAST(COALESCE(pd.first_no, ps.inst_last + 1), CASE WHEN NOT ps.reinstated THEN ps.od_from END) - 1 AS archived) ar
+CROSS JOIN LATERAL (SELECT (ar.archived + COALESCE(pd.paid_cnt, 0))::int AS paid_installments, ar.archived * ps.total_premium + COALESCE(pd.paid_amount, 0) AS accumulated_premium) inst
 LEFT JOIN product.reserve_factor rf ON rf.product_version_id = ps.product_version_id AND rf.payment_term = ps.payment_term
      AND rf.policy_year = LEAST(40, GREATEST(1, (extract(year FROM age(COALESCE(ps.end_date, gen.as_of()), ps.effective_date)))::int + 1));
 SELECT setval(pg_get_serial_sequence('policy.policy', 'policy_id'), :n_pol);
@@ -611,20 +780,23 @@ ANALYZE policy.policy_coverage; ANALYZE policy.policy_party; ANALYZE policy.poli
 INSERT INTO policy.policy_status_history (policy_id, changed_at, old_status, new_status, reason_code, reason_detail, changed_by)
 SELECT policy_id, effective_date::timestamp + interval '15 hours', NULL, '01', NULL, '신계약 성립(초회보험료 납입)', 'NB_SYSTEM' FROM gen.policy_stage
 UNION ALL
-SELECT policy_id, payment_end_date::timestamp + interval '2 hours', '01', '02', NULL, '납입기간 만료 → 납입완료', 'BAT_PREMIUM_COLLECT_CMS' FROM gen.policy_stage WHERE policy_status = '02' AND payment_term > 0
+-- 납입완료: 이후 해지·만기·사망으로 끝난 계약도 납입기간을 채웠으면 기록한다(일시납은 성립 직후)
+SELECT policy_id, CASE WHEN payment_term = 0 THEN effective_date::timestamp + interval '15 hours 1 minute' ELSE payment_end_date::timestamp + interval '2 hours' END, '01', '02', NULL,
+       CASE WHEN payment_term = 0 THEN '일시납 납입완료' ELSE '납입기간 만료 → 납입완료' END, 'BAT_PREMIUM_COLLECT_CMS'
+FROM gen.policy_stage WHERE payment_end_date <= gen.as_of() AND payment_end_date < COALESCE(end_date, DATE '9999-12-31') AND policy_status <> '07' AND (lapse_date IS NULL OR reinstated)
 UNION ALL
-SELECT policy_id, lapse_date::timestamp + interval '3 hours', '01', '03', NULL, '보험료 2회 연속 미납으로 실효', 'BAT_LAPSE_PROCESS' FROM gen.policy_stage WHERE policy_status = '03' OR (policy_status = '04' AND termination_reason_code = '02') OR reinstated
+SELECT policy_id, lapse_date::timestamp + interval '3 hours', '01', '03', NULL, CASE WHEN freq_months = 1 THEN '보험료 2회 연속 미납으로 실효' ELSE '보험료 미납(납입유예기간 경과)으로 실효' END, 'BAT_LAPSE_PROCESS' FROM gen.policy_stage WHERE lapse_date IS NOT NULL
 UNION ALL
-SELECT policy_id, (lapse_date + 30 + floor(r_when * 120)::int)::timestamp + interval '11 hours', '03', '01', NULL, '연체보험료 납입 후 부활 승인', 'U' || lpad((1 + floor(r_when * 120)::int)::text, 5, '0') FROM gen.policy_stage WHERE reinstated
+SELECT policy_id, reinst_date::timestamp + interval '11 hours', '03', '01', NULL, '연체보험료 납입 후 부활 승인', 'U' || lpad((1 + floor(r_when * 120)::int)::text, 5, '0') FROM gen.policy_stage WHERE reinstated
 UNION ALL
-SELECT policy_id, termination_date::timestamp + interval '14 hours', CASE WHEN termination_reason_code = '02' THEN '03' ELSE '01' END, '04', termination_reason_code,
+SELECT policy_id, termination_date::timestamp + interval '14 hours', CASE WHEN termination_reason_code = '02' THEN '03' WHEN payment_end_date < termination_date THEN '02' ELSE '01' END, '04', termination_reason_code,
        CASE termination_reason_code WHEN '02' THEN '실효 후 해지(해약환급금 지급)' WHEN '06' THEN '계약전 알릴의무 위반으로 해지' ELSE '계약자 임의해지' END,
        'U' || lpad((801 + floor(r_when * 399)::int)::text, 5, '0')
 FROM gen.policy_stage WHERE policy_status = '04'
 UNION ALL
 SELECT policy_id, maturity_date::timestamp + interval '1 hour', CASE WHEN payment_end_date < maturity_date THEN '02' ELSE '01' END, '05', '03', '보험기간 만료', 'BAT_MATURITY_PROCESS' FROM gen.policy_stage WHERE policy_status = '05'
 UNION ALL
-SELECT policy_id, (termination_date + 20)::timestamp + interval '15 hours', '01', '06', '04', '피보험자 사망(사망보험금 지급 완료)', 'U' || lpad((121 + floor(r_when * 150)::int)::text, 5, '0') FROM gen.policy_stage WHERE policy_status = '06'
+SELECT policy_id, LEAST(gen.as_of(), termination_date + 20)::timestamp + interval '15 hours', CASE WHEN payment_end_date < termination_date THEN '02' ELSE '01' END, '06', '04', '피보험자 사망으로 계약 소멸', 'U' || lpad((121 + floor(r_when * 150)::int)::text, 5, '0') FROM gen.policy_stage WHERE policy_status = '06'
 UNION ALL
 SELECT policy_id, termination_date::timestamp + interval '16 hours', '01', '07', '05', '청약철회(보험료 전액 환급)', 'U' || lpad((801 + floor(r_when * 399)::int)::text, 5, '0') FROM gen.policy_stage WHERE policy_status = '07';
 
@@ -648,7 +820,7 @@ SELECT ps.policy_id, x.ctype, x.req_at, (x.req_at + interval '1 day')::date,
                     WHEN '02' THEN jsonb_build_object('beneficiary', np.name_f || '(배우자)', 'share_rate', 100)
                     WHEN '03' THEN jsonb_build_object('payment_method', CASE ps.payment_method WHEN '01' THEN '02' ELSE '01' END)
                     WHEN '04' THEN jsonb_build_object('bank_code', bp2.bank_code, 'account_no_masked', gen.acct_masked())
-                    WHEN '05' THEN jsonb_build_object('main_sum_assured', round(ps.main_sum_assured * 0.5, -6), 'premium_amount', round(ps.total_premium * 0.55, -1))
+                    WHEN '05' THEN jsonb_build_object('main_sum_assured', round(ps.main_sum_assured * 0.5, -4), 'premium_amount', round(ps.total_premium * 0.55, -1))
                     WHEN '06' THEN jsonb_build_object('rider', 'R_HOSP_DIS', 'status', '02')
                     WHEN '08' THEN jsonb_build_object('mobile_no', gen.phone())
                     WHEN '09' THEN jsonb_build_object('payment_frequency', CASE ps.payment_frequency WHEN '01' THEN '04' ELSE '01' END)
@@ -674,39 +846,37 @@ WHERE ps.elapsed_days > 12 AND x.r0 < CASE x.g WHEN 1 THEN 0.45 WHEN 2 THEN 0.25
   AND NOT (x.ctype = '10' AND ps.product_category <> '05');
 -- 부활 건은 변경유형 07 로 기록
 INSERT INTO policy.policy_change (policy_id, change_type, requested_at, effective_date, change_status, request_channel, before_value, after_value, handled_by, completed_at)
-SELECT ps.policy_id, '07', (ps.lapse_date + 25 + floor(ps.r_when * 120)::int)::timestamp + interval '10 hours', ps.lapse_date + 30 + floor(ps.r_when * 120)::int, '02', '04',
+SELECT ps.policy_id, '07', (ps.reinst_date - 5)::timestamp + interval '10 hours', ps.reinst_date, '02', '04',
        jsonb_build_object('policy_status', '03', 'lapse_date', to_char(ps.lapse_date, 'YYYY-MM-DD')),
-       jsonb_build_object('policy_status', '01', 'overdue_premium', ps.total_premium * 3),
-       'U' || lpad((801 + floor(ps.r_when * 399)::int)::text, 5, '0'), (ps.lapse_date + 30 + floor(ps.r_when * 120)::int)::timestamp + interval '11 hours'
+       jsonb_build_object('policy_status', '01', 'overdue_premium', ps.total_premium * (ps.od_to - ps.od_from + 1)),
+       'U' || lpad((801 + floor(ps.r_when * 399)::int)::text, 5, '0'), ps.reinst_date::timestamp + interval '11 hours'
 FROM gen.policy_stage ps WHERE ps.reinstated;
 
 \echo '   부활/해지/약관대출'
 INSERT INTO policy.reinstatement (policy_id, lapse_date, reinstatement_date, overdue_premium, overdue_interest, uw_required_yn, reinstatement_status)
-SELECT ps.policy_id, ps.lapse_date, ps.lapse_date + 30 + floor(ps.r_when * 120)::int, ps.total_premium * (2 + floor(ps.r_when * 3)::int),
-       round(ps.total_premium * (2 + floor(ps.r_when * 3)::int) * 0.02), CASE WHEN ps.r_when < 0.3 THEN 'Y' ELSE 'N' END, '02'
+SELECT ps.policy_id, ps.lapse_date, ps.reinst_date, ps.total_premium * (ps.od_to - ps.od_from + 1),
+       round(ps.total_premium * (ps.od_to - ps.od_from + 1) * 0.02), CASE WHEN ps.r_when < 0.3 THEN 'Y' ELSE 'N' END, '02'
 FROM gen.policy_stage ps WHERE ps.reinstated;
 -- 부활 거절/신청 상태 소량 (실효 계약 3%)
 INSERT INTO policy.reinstatement (policy_id, lapse_date, reinstatement_date, overdue_premium, overdue_interest, uw_required_yn, reinstatement_status)
-SELECT ps.policy_id, ps.lapse_date, LEAST(gen.as_of(), ps.lapse_date + 20 + floor(ps.r_when * 60)::int), ps.total_premium * 2, round(ps.total_premium * 2 * 0.02), 'Y',
-       CASE WHEN ps.r_type < 0.5 THEN '03' ELSE '01' END
+SELECT ps.policy_id, ps.lapse_date, LEAST(gen.as_of(), ps.lapse_date + 20 + floor(ps.r_when * 60)::int), ps.total_premium * (ps.od_to - ps.od_from + 1), round(ps.total_premium * (ps.od_to - ps.od_from + 1) * 0.02), 'Y',
+       CASE WHEN ps.r_type < 0.80 THEN '03' ELSE '01' END
 FROM gen.policy_stage ps WHERE ps.policy_status = '03' AND ps.r_sur < 0.03;
 
 INSERT INTO policy.surrender (policy_id, surrender_date, surrender_type, reserve_amount, surrender_charge, loan_offset_amount, unpaid_premium_offset, paid_amount, paid_at, bank_code, account_no_masked, reason_code)
 SELECT p.policy_id, p.termination_date,
        CASE p.policy_status WHEN '07' THEN '03' ELSE CASE p.termination_reason_code WHEN '02' THEN '02' WHEN '06' THEN '05' ELSE CASE WHEN ps.r_sur < 0.05 THEN '04' ELSE '01' END END END,
-       CASE WHEN p.policy_status = '07' THEN p.accumulated_premium ELSE p.cash_value END,
-       CASE WHEN p.policy_status = '07' THEN 0 ELSE round(p.cash_value * CASE WHEN ps.elapsed_days < 730 THEN 0.12 WHEN ps.elapsed_days < 1825 THEN 0.06 ELSE 0.02 END) END,
-       0,
-       CASE WHEN p.termination_reason_code = '02' THEN p.premium_amount * 2 ELSE 0 END,
-       GREATEST(0, CASE WHEN p.policy_status = '07' THEN p.accumulated_premium
-                        ELSE p.cash_value - round(p.cash_value * CASE WHEN ps.elapsed_days < 730 THEN 0.12 WHEN ps.elapsed_days < 1825 THEN 0.06 ELSE 0.02 END)
-                             - CASE WHEN p.termination_reason_code = '02' THEN p.premium_amount * 2 ELSE 0 END END),
-       (p.termination_date + 1)::timestamp + interval '11 hours',
+       v.reserve, v.charge, 0, v.unpaid, GREATEST(0, v.reserve - v.charge - v.unpaid),
+       LEAST(gen.as_of(), p.termination_date + 1)::timestamp + interval '17 hours',
        bp.bank_code, gen.acct_masked(),
-       CASE WHEN p.policy_status = '07' THEN '05' WHEN ps.r_type < 0.40 THEN '01' WHEN ps.r_type < 0.60 THEN '02' WHEN ps.r_type < 0.80 THEN '03' WHEN ps.r_type < 0.90 THEN '04' ELSE '05' END
+       CASE WHEN p.policy_status = '07' THEN '05' WHEN ps.r_when < 0.40 THEN '01' WHEN ps.r_when < 0.60 THEN '02' WHEN ps.r_when < 0.80 THEN '03' WHEN ps.r_when < 0.90 THEN '04' ELSE '05' END
 FROM policy.policy p
 JOIN gen.policy_stage ps ON ps.policy_id = p.policy_id
 JOIN gen.bank_pool bp ON bp.idx = 1 + (p.policy_id % 19)
+-- 해약공제율은 해지 시점의 경과기간 기준(2년 미만 12%, 5년 미만 6%, 이후 2%)
+CROSS JOIN LATERAL (SELECT CASE WHEN p.policy_status = '07' THEN p.accumulated_premium ELSE p.cash_value END AS reserve,
+                           CASE WHEN p.policy_status = '07' THEN 0 ELSE round(p.cash_value * CASE WHEN p.termination_date - p.effective_date < 730 THEN 0.12 WHEN p.termination_date - p.effective_date < 1825 THEN 0.06 ELSE 0.02 END) END AS charge,
+                           CASE WHEN p.termination_reason_code = '02' THEN p.premium_amount * (ps.od_to - ps.od_from + 1) ELSE 0 END AS unpaid) v
 WHERE p.policy_status IN ('04','07');
 
 CREATE TABLE gen.loan_stage AS
@@ -725,7 +895,7 @@ SELECT count(*) AS n_loan FROM gen.loan_stage \gset
 
 INSERT INTO policy.policy_loan (loan_id, loan_no, policy_id, loan_date, loan_amount, interest_rate, outstanding_balance, accrued_interest, loan_status, repaid_date, last_interest_date)
 SELECT ls.loan_id, 'L' || to_char(ls.loan_date, 'YYYYMM') || lpad(ls.loan_id::text, 9, '0'), ls.policy_id, ls.loan_date, ls.loan_amount, ls.interest_rate,
-       CASE ls.loan_status WHEN '02' THEN 0 ELSE round(ls.loan_amount * (0.4 + 0.6 * ls.r5)::numeric, -3) END,
+       CASE ls.loan_status WHEN '02' THEN 0 ELSE ls.loan_amount END,   -- 거래이력에 원금 일부상환이 없으므로 잔액 = 원금
        CASE ls.loan_status WHEN '03' THEN round(ls.loan_amount * ls.interest_rate / 100 / 12 * 3) ELSE 0 END,
        ls.loan_status,
        CASE ls.loan_status WHEN '02' THEN LEAST(gen.as_of(), ls.loan_date + 90 + floor(ls.r5 * 700)::int) END,
@@ -744,72 +914,19 @@ UNION ALL
 SELECT l.loan_id, l.policy_id, l.repaid_date::timestamp + interval '15 hours', '02', l.loan_amount, 0, '02' FROM policy.policy_loan l WHERE l.loan_status = '02';
 
 -- ============================================================================
--- 4. 수납 (납입계좌 / 회차별 수납이력 / 환급 / 최고통지)
+-- 4. 수납 부속 (환급 / 최고통지)  — 납입계좌와 회차별 수납이력은 3단계에서 생성
 -- ============================================================================
-\echo '4. 수납 데이터 생성'
-INSERT INTO billing.payment_account (policy_id, customer_id, payment_method, bank_code, bank_name, account_no_masked, account_no_hash, holder_name, transfer_day, is_active, valid_from, valid_to)
-SELECT p.policy_id, p.policyholder_customer_id, p.payment_method,
-       COALESCE(bp.bank_code, cp.bank_code), COALESCE(bp.bank_name, cp.bank_name),
-       CASE WHEN p.payment_method = '02' THEN lpad(floor(x.r1 * 10000)::text, 4, '0') || '-****-****-' || lpad(floor(x.r2 * 10000)::text, 4, '0') ELSE gen.acct_masked() END,
-       encode(sha256(('ACCT-' || p.policy_id || '-' || x.r1)::bytea), 'hex'),
-       c.customer_name, (ARRAY[5,10,15,20,25])[1 + floor(x.r3 * 5)::int], true, p.effective_date, NULL
-FROM policy.policy p
-JOIN customer.customer c ON c.customer_id = p.policyholder_customer_id
-CROSS JOIN LATERAL (SELECT p.policy_id AS k, random() r1, random() r2, random() r3, 1 + floor(random() * 19)::int AS bidx, 1 + floor(random() * 8)::int AS cidx) x
-LEFT JOIN gen.bank_pool bp ON p.payment_method IN ('01','05') AND bp.idx = x.bidx
-LEFT JOIN gen.card_pool cp ON p.payment_method = '02' AND cp.idx = x.cidx
-WHERE p.payment_method IN ('01','02','05');
--- 과거 계좌(변경 이력) 10%
-INSERT INTO billing.payment_account (policy_id, customer_id, payment_method, bank_code, bank_name, account_no_masked, account_no_hash, holder_name, transfer_day, is_active, valid_from, valid_to)
-SELECT pa.policy_id, pa.customer_id, '01', bp.bank_code, bp.bank_name, gen.acct_masked(), encode(sha256(('OLD-' || pa.account_id)::bytea), 'hex'), pa.holder_name, pa.transfer_day, false,
-       pa.valid_from, pa.valid_from + 200 + floor(x.r * 600)::int
-FROM billing.payment_account pa
-CROSS JOIN LATERAL (SELECT pa.account_id AS k, random() r0, random() r, 1 + floor(random() * 19)::int AS bidx) x
-JOIN gen.bank_pool bp ON bp.idx = x.bidx
-WHERE x.r0 < 0.10 AND pa.valid_from + 200 < gen.as_of();
-UPDATE billing.payment_account pa SET valid_from = o.valid_to + 1
-  FROM (SELECT policy_id, max(valid_to) AS valid_to FROM billing.payment_account WHERE NOT is_active GROUP BY policy_id) o
- WHERE pa.policy_id = o.policy_id AND pa.is_active;
-
-\echo '   보험료수납이력 (최대 볼륨)'
-INSERT INTO billing.premium_payment (policy_id, installment_no, due_date, premium_amount, paid_amount, payment_status, paid_at, payment_method, bank_code, receipt_no, retry_count, arrears_days)
-SELECT ps.policy_id, d.n::int, d.due_date::date, ps.total_premium,
-       CASE x.st WHEN '01' THEN ps.total_premium WHEN '03' THEN round(ps.total_premium * 0.5, -1) ELSE 0 END,
-       x.st,
-       CASE WHEN x.st IN ('01','03') THEN d.due_date::date + x.delay + make_interval(hours => 9 + floor(x.r * 9)::int, mins => floor(x.r * 59)::int) END,
-       ps.payment_method, pa.bank_code,
-       CASE WHEN x.st IN ('01','03') THEN 'R' || to_char(d.due_date, 'YYYYMMDD') || lpad(ps.policy_id::text, 10, '0') || lpad(d.n::text, 3, '0') END,
-       CASE WHEN x.st IN ('01','03') AND x.delay > 4 THEN 1 + (x.delay / 7)::int WHEN x.st = '02' THEN LEAST(3, ((gen.as_of() - d.due_date::date) / 7))::int ELSE 0 END,
-       CASE WHEN x.st IN ('01','03') THEN x.delay WHEN x.st = '02' THEN GREATEST(0, LEAST(COALESCE(ps.lapse_date, gen.as_of()), gen.as_of()) - d.due_date::date) ELSE 0 END
-FROM gen.policy_stage ps
-LEFT JOIN billing.payment_account pa ON pa.policy_id = ps.policy_id AND pa.is_active
-CROSS JOIN LATERAL generate_series(ps.effective_date::timestamp, ps.pay_until::timestamp, make_interval(months => ps.freq_months)) WITH ORDINALITY AS d(due_date, n)
-CROSS JOIN LATERAL (
-    SELECT ps.policy_id AS k, random() AS r,
-           CASE
-             -- 실효(또는 실효후해지) 계약: 실효일 직전 2회차 미납
-             WHEN ps.lapse_date IS NOT NULL AND NOT ps.reinstated AND d.due_date::date > ps.lapse_date - ps.freq_months * 31 - 5 THEN '02'
-             -- 최근 회차: 진행 중 미납 비율 높음
-             WHEN d.due_date::date > gen.as_of() - 12 THEN CASE WHEN random() < 0.85 THEN '01' ELSE '02' END
-             ELSE CASE WHEN random() < 0.985 THEN '01' WHEN random() < 0.4 THEN '03' WHEN random() < 0.2 THEN '04' ELSE '02' END
-           END AS st,
-           CASE WHEN random() < 0.80 THEN 0 WHEN random() < 0.6 THEN 1 + floor(random() * 4)::int ELSE 5 + floor(random() * 20)::int END AS delay
-) x
-WHERE ps.freq_months IS NOT NULL AND ps.policy_status <> '07' AND d.due_date >= TIMESTAMP '2024-01-01';
--- 일시납: 초회 1건
-INSERT INTO billing.premium_payment (policy_id, installment_no, due_date, premium_amount, paid_amount, payment_status, paid_at, payment_method, bank_code, receipt_no, retry_count, arrears_days)
-SELECT ps.policy_id, 1, ps.effective_date, ps.total_premium, ps.total_premium, '01', ps.effective_date::timestamp + interval '11 hours', ps.payment_method, NULL,
-       'R' || to_char(ps.effective_date, 'YYYYMMDD') || lpad(ps.policy_id::text, 10, '0') || '001', 0, 0
-FROM gen.policy_stage ps WHERE ps.freq_months IS NULL AND ps.policy_status <> '07' AND ps.effective_date >= DATE '2024-01-01';
-
-\echo '   환급/납입최고'
+\echo '4. 환급/납입최고 생성'
 INSERT INTO billing.premium_refund (policy_id, payment_id, refund_type, refund_amount, requested_at, paid_at, refund_status, bank_code, account_no_masked)
-SELECT p.policy_id, NULL, '02', p.accumulated_premium, p.termination_date::timestamp + interval '10 hours', (p.termination_date + 2)::timestamp + interval '15 hours', '02', bp.bank_code, gen.acct_masked()
-FROM policy.policy p JOIN gen.bank_pool bp ON bp.idx = 1 + (p.policy_id % 19) WHERE p.policy_status = '07'
+SELECT p.policy_id, pp.payment_id, '02', p.accumulated_premium, p.termination_date::timestamp + interval '10 hours', LEAST(gen.as_of(), p.termination_date + 1)::timestamp + interval '17 hours', '02', bp.bank_code, gen.acct_masked()
+FROM policy.policy p
+JOIN gen.bank_pool bp ON bp.idx = 1 + (p.policy_id % 19)
+LEFT JOIN billing.premium_payment pp ON pp.policy_id = p.policy_id AND pp.payment_status = '06'
+WHERE p.policy_status = '07'
 UNION ALL
 SELECT pp.policy_id, pp.payment_id, '01', pp.premium_amount, pp.paid_at + interval '3 days', pp.paid_at + interval '6 days', '02', pp.bank_code, gen.acct_masked()
 FROM billing.premium_payment pp
-WHERE pp.payment_status = '01' AND pp.due_date >= DATE '2024-01-01' AND pp.retry_count >= 2 AND (pp.policy_id % 37) = 0;
+WHERE pp.payment_status = '01' AND pp.due_date >= DATE '2024-01-01' AND pp.retry_count >= 2 AND (pp.policy_id % 37) = 0 AND pp.paid_at < (gen.as_of() - 6)::timestamptz;
 
 INSERT INTO billing.lapse_notice (policy_id, notice_type, notice_date, delivery_channel, delivered_yn, unpaid_installments, unpaid_amount)
 SELECT pp.policy_id, n.ntype, LEAST(gen.as_of(), pp.due_date + n.offset_days),
@@ -819,15 +936,20 @@ FROM billing.premium_payment pp
 CROSS JOIN LATERAL (VALUES ('01', 3), ('02', 20)) n(ntype, offset_days)
 WHERE pp.payment_status = '02' AND pp.due_date + n.offset_days <= gen.as_of()
 UNION ALL
-SELECT ps.policy_id, n.ntype, ps.lapse_date + n.offset_days, '01', 'Y', 2, ps.total_premium * 2
+SELECT ps.policy_id, n.ntype, ps.lapse_date + n.offset_days, '01', 'Y', u.cnt, ps.total_premium * u.cnt
 FROM gen.policy_stage ps
 CROSS JOIN LATERAL (VALUES ('03', -10), ('04', 1)) n(ntype, offset_days)
-WHERE ps.lapse_date IS NOT NULL AND ps.lapse_date >= DATE '2019-01-01' AND ps.lapse_date + n.offset_days <= gen.as_of();
+CROSS JOIN LATERAL (SELECT CASE WHEN ps.freq_months = 1 THEN 2 ELSE 1 END AS cnt) u
+WHERE ps.lapse_date IS NOT NULL AND ps.lapse_date + n.offset_days <= gen.as_of();
 
 -- ============================================================================
 -- 5. 보험금 청구 (사망 / 만기 / 생존급부) 및 심사·서류·조사·지급
 -- ============================================================================
 \echo '5. 보험금청구 생성'
+-- 급부유형별 목표 손해율(영업보험료 대비 청구액)과 담보당 최대 청구 횟수. 발생률 = 담보 연간보험료 × 목표 손해율 ÷ 평균 청구액
+-- 나이·성별·가입금액 차이는 보험료에 이미 반영돼 있으므로 상품별 손해율이 현실적인 범위에 놓인다. 실손은 적자 구조(100% 초과)를 반영
+CREATE TABLE gen.claim_assumption (benefit_type text PRIMARY KEY, loss_ratio float8, max_cnt int);
+INSERT INTO gen.claim_assumption VALUES ('02', 0.45, 1), ('03', 0.55, 6), ('04', 0.60, 10), ('05', 0.35, 1), ('08', 1.30, 40), ('10', 0.35, 1), ('11', 0.65, 3), ('12', 0.55, 4);
 CREATE TABLE gen.claim_stage AS
 WITH death AS (   -- 사망보험금: 소멸(06) 계약
     SELECT ps.policy_id, ps.insured_customer_id, ps.policyholder_customer_id, '01'::text AS claim_type, ps.termination_date AS accident_date,
@@ -835,7 +957,7 @@ WITH death AS (   -- 사망보험금: 소멸(06) 계약
            ps.termination_date + 5 + floor(x.r2 * 25)::int AS receipt_date,
            ps.main_sum_assured AS claimed_amount, NULL::bigint AS policy_coverage_id, pc.coverage_id, x.r1, x.r2, x.r3, x.r4
     FROM gen.policy_stage ps
-    JOIN LATERAL (SELECT pc.coverage_id FROM policy.policy_coverage pc JOIN product.coverage c ON c.coverage_id = pc.coverage_id WHERE pc.policy_id = ps.policy_id AND c.coverage_type = '01' LIMIT 1) pc ON true
+    JOIN LATERAL (SELECT pc.coverage_id FROM policy.policy_coverage pc JOIN product.coverage c ON c.coverage_id = pc.coverage_id WHERE pc.policy_id = ps.policy_id AND c.coverage_type = '01' AND c.benefit_type = '01' LIMIT 1) pc ON true   -- 주계약이 사망담보인 계약만
     CROSS JOIN LATERAL (SELECT ps.policy_id AS k, random() r1, random() r2, random() r3, random() r4) x
     WHERE ps.policy_status = '06'
 ),
@@ -847,38 +969,48 @@ matured AS (      -- 만기보험금: 저축/교육 만기(05) 계약
     CROSS JOIN LATERAL (SELECT ps.policy_id AS k, random() r1, random() r2, random() r3, random() r4) x
     WHERE ps.policy_status = '05' AND ps.product_category IN ('06')
 ),
-living AS (       -- 생존급부: 담보별 노출기간 × 발생률 샘플링
+living AS (       -- 생존급부: 담보별 노출기간 × 발생률(gen.claim_assumption)
     SELECT ps.policy_id, ps.insured_customer_id, ps.policyholder_customer_id,
            CASE c.benefit_type WHEN '02' THEN '02' WHEN '03' THEN '03' WHEN '04' THEN '04' WHEN '08' THEN '09' WHEN '12' THEN '02' WHEN '11' THEN '03' WHEN '10' THEN '02' WHEN '05' THEN '05' ELSE '02' END,
-           (pc.coverage_start_date + c.waiting_period_days + floor(x.r1 * GREATEST(1, x.exposure_days - c.waiting_period_days))::int)::date,
+           (pc.coverage_start_date + c.waiting_period_days + floor(x.r1 * GREATEST(1, e.exposure_days - c.waiting_period_days))::int)::date,
            CASE WHEN c.benefit_type IN ('12','05') OR c.coverage_code LIKE '%ACC%' THEN CASE WHEN x.r3 < 0.7 THEN '02' ELSE '03' END ELSE '01' END,
            NULL::date, -- receipt_date 후속 계산
            CASE c.benefit_basis WHEN '03' THEN pc.sum_assured * (3 + floor(x.r2 * 28)::int)
-                                WHEN '02' THEN round((80000 + power(x.r2, 3) * 6000000)::numeric, -3)
+                                WHEN '02' THEN round((50000 + power(x.r2, 3) * 2200000)::numeric, -3)
                                 ELSE CASE c.benefit_type WHEN '03' THEN pc.sum_assured * (ARRAY[0.2,0.4,0.6,1.0])[1 + floor(x.r2 * 4)::int] ELSE pc.sum_assured END END,
            pc.policy_coverage_id, pc.coverage_id, x.r1, x.r2, x.r3, x.r4
     FROM gen.policy_stage ps
     JOIN policy.policy_coverage pc ON pc.policy_id = ps.policy_id
     JOIN product.coverage c ON c.coverage_id = pc.coverage_id
-    CROSS JOIN LATERAL (SELECT pc.policy_coverage_id AS k, random() r0, random() r1, random() r2, random() r3, random() r4,
-                               (LEAST(COALESCE(ps.end_date, gen.as_of()), gen.as_of()) - pc.coverage_start_date) AS exposure_days) x
-    WHERE c.benefit_type IN ('02','03','04','05','08','10','11','12') AND ps.policy_status <> '07'
-      AND x.exposure_days > c.waiting_period_days + 30
-      AND x.r0 < (x.exposure_days / 365.25) * CASE c.benefit_type WHEN '02' THEN 0.016 WHEN '03' THEN 0.045 WHEN '04' THEN 0.090 WHEN '05' THEN 0.004
-                                                                  WHEN '08' THEN 0.50 WHEN '10' THEN 0.006 WHEN '11' THEN 0.20 ELSE 0.030 END
+    JOIN gen.claim_assumption ca ON ca.benefit_type = c.benefit_type
+    CROSS JOIN LATERAL (SELECT (LEAST(COALESCE(ps.end_date, gen.as_of()), gen.as_of()) - pc.coverage_start_date) AS exposure_days,
+                               pc.premium * CASE ps.payment_frequency WHEN '01' THEN 12 WHEN '02' THEN 4 WHEN '03' THEN 2 WHEN '04' THEN 1 ELSE 0.1 END AS annual_premium,
+                               CASE c.benefit_basis WHEN '03' THEN pc.sum_assured * 16.5 WHEN '02' THEN 600000 ELSE pc.sum_assured * CASE c.benefit_type WHEN '03' THEN 0.55 ELSE 1 END END AS avg_claim) e
+    CROSS JOIN LATERAL generate_series(1, LEAST(ca.max_cnt, floor((e.exposure_days - c.waiting_period_days) / 365.25 * (e.annual_premium / e.avg_claim)::float8 * ca.loss_ratio + random())::int)) AS g(no)
+    CROSS JOIN LATERAL (SELECT g.no AS k, random() r1, random() r2, random() r3, random() r4) x
+    WHERE ps.policy_status <> '07' AND e.exposure_days > c.waiting_period_days + 30
 ),
 allc AS (
     SELECT * FROM death UNION ALL SELECT * FROM matured UNION ALL SELECT * FROM living
 )
-SELECT row_number() OVER (ORDER BY COALESCE(receipt_date, accident_date), policy_id, coverage_id) AS claim_id,
-       a.policy_id, a.insured_customer_id, a.policyholder_customer_id, a.claim_type, a.accident_date, a.accident_type,
-       LEAST(gen.as_of(), COALESCE(a.receipt_date, a.accident_date + 1 + floor(a.r3 * CASE WHEN a.claim_type = '09' THEN 20 ELSE 60 END)::int)) AS receipt_date,
-       a.claimed_amount, a.policy_coverage_id, a.coverage_id, a.r1, a.r2, a.r3, a.r4,
-       CASE WHEN a.claim_type IN ('01','06') THEN CASE WHEN a.r4 < 0.97 THEN '05' ELSE '02' END
-            WHEN LEAST(gen.as_of(), COALESCE(a.receipt_date, a.accident_date + 1 + floor(a.r3 * 60)::int)) > gen.as_of() - 45 AND a.r4 < 0.50 THEN
-                 CASE WHEN a.r4 < 0.12 THEN '01' WHEN a.r4 < 0.35 THEN '02' WHEN a.r4 < 0.42 THEN '03' ELSE '04' END
-            WHEN a.r4 < 0.80 THEN '05' WHEN a.r4 < 0.86 THEN '07' WHEN a.r4 < 0.94 THEN '06' WHEN a.r4 < 0.96 THEN '08' ELSE '05' END AS claim_status
-FROM allc a;
+SELECT row_number() OVER (ORDER BY d.receipt_date, a.policy_id, a.coverage_id, a.r1) AS claim_id,
+       a.policy_id, a.insured_customer_id, a.policyholder_customer_id, a.claim_type, a.accident_date, a.accident_type, d.receipt_date,
+       a.claimed_amount, a.policy_coverage_id, a.coverage_id, a.r1, a.r2, a.r3, a.r4, s.claim_status,
+       (f.investigated AND s.claim_status IN ('05','06','07')) OR s.claim_status = '03' AS investigated,
+       CASE WHEN s.claim_status IN ('04','05','06','07','08') THEN LEAST(gen.as_of(), d.receipt_date + f.decide_days) END AS decision_date
+FROM allc a
+CROSS JOIN LATERAL (SELECT CASE WHEN a.receipt_date IS NOT NULL THEN LEAST(gen.as_of(), a.receipt_date) ELSE a.accident_date + 1 + floor(a.r3 * CASE WHEN a.claim_type = '09' THEN 20 ELSE 60 END)::int END AS receipt_date) d
+-- 결정까지 걸리는 날: 조사 건 11~35일, 사망·장해 5~24일, 그 외 1~6일
+CROSS JOIN LATERAL (SELECT a.claim_type <> '06' AND a.r4 > 0.96 AS investigated,
+                           CASE WHEN a.claim_type <> '06' AND a.r4 > 0.96 THEN 11 + floor(a.r3 * 25)::int WHEN a.claim_type IN ('01','05') THEN 5 + floor(a.r3 * 20)::int ELSE 1 + floor(a.r3 * 6)::int END AS decide_days,
+                           gen.as_of() - d.receipt_date AS age) f
+CROSS JOIN LATERAL (SELECT CASE WHEN f.age < f.decide_days THEN CASE WHEN f.investigated AND f.age >= 2 THEN '03' WHEN f.age = 0 OR a.r1 < 0.30 THEN '01' ELSE '02' END                 -- 아직 결정 전
+                                WHEN a.r4 < 0.40 * (1 - f.age / 45.0) THEN CASE WHEN a.claim_type <> '06' AND a.r1 < 0.20 THEN '03' ELSE '02' END                                              -- 서류 보완·조사로 지연된 건
+                                WHEN f.investigated THEN CASE WHEN a.r3 < 0.60 THEN '05' WHEN a.r3 < 0.88 THEN '06' ELSE '07' END                                                            -- 조사 결과에 따라 지급/부지급/일부지급
+                                WHEN a.claim_type NOT IN ('01','06') AND a.r4 >= 0.80 THEN CASE WHEN a.r4 < 0.86 THEN '07' WHEN a.r4 < 0.94 THEN '06' ELSE '08' END
+                                WHEN f.age < f.decide_days + 1 + floor(a.r1 * 2) THEN '04'                                                                                                     -- 결정 후 지급 대기
+                                ELSE '05' END AS claim_status) s
+WHERE d.receipt_date <= gen.as_of();   -- 사고는 났지만 아직 청구 전인 건(IBNR)은 만들지 않는다
 CREATE INDEX ON gen.claim_stage (claim_id);
 CREATE INDEX ON gen.claim_stage (policy_id);
 ANALYZE gen.claim_stage;
@@ -890,19 +1022,23 @@ INSERT INTO claim.claim (claim_id, claim_no, policy_id, insured_customer_id, cla
 SELECT cs.claim_id, 'CL' || to_char(cs.receipt_date, 'YYYYMM') || lpad(cs.claim_id::text, 9, '0'), cs.policy_id, cs.insured_customer_id,
        CASE WHEN cs.claim_type = '01' THEN COALESCE(bf.customer_id, cs.policyholder_customer_id) ELSE cs.policyholder_customer_id END,
        cs.claim_type, cs.accident_date, cs.accident_type,
-       dp.code, hp.name, cs.receipt_date,
+       CASE WHEN cs.claim_type <> '06' THEN dp.code END, CASE WHEN cs.claim_type <> '06' THEN hp.name END, cs.receipt_date,   -- 만기보험금은 진단·병원이 없다
        CASE WHEN cs.r1 < 0.45 THEN '01' WHEN cs.r1 < 0.60 THEN '02' WHEN cs.r1 < 0.65 THEN '03' WHEN cs.r1 < 0.75 THEN '04' ELSE '05' END,
        cs.claimed_amount,
        CASE cs.claim_status WHEN '05' THEN cs.claimed_amount WHEN '04' THEN cs.claimed_amount WHEN '07' THEN round(cs.claimed_amount * (0.3 + cs.r2 * 0.5)::numeric, -3) WHEN '06' THEN 0 WHEN '08' THEN 0 END,
        CASE cs.claim_status WHEN '05' THEN cs.claimed_amount WHEN '07' THEN round(cs.claimed_amount * (0.3 + cs.r2 * 0.5)::numeric, -3) WHEN '06' THEN 0 WHEN '08' THEN 0 END,
        cs.claim_status,
-       CASE WHEN cs.claim_status IN ('04','05','06','07','08') THEN LEAST(gen.as_of(), cs.receipt_date + CASE WHEN cs.claim_type IN ('01','05') THEN 5 + floor(cs.r3 * 20)::int ELSE 1 + floor(cs.r3 * 6)::int END) END,
+       cs.decision_date,
        CASE WHEN cs.claim_type = '09' AND cs.claimed_amount < 300000 AND cs.r2 < 0.6 THEN NULL ELSE up.user_id END,
-       CASE WHEN cs.r4 > 0.985 OR (cs.claim_status = '03') THEN 'Y' ELSE 'N' END,
-       cs.receipt_date::timestamp + interval '10 hours', COALESCE(LEAST(gen.as_of(), cs.receipt_date + 7), cs.receipt_date)::timestamp + interval '16 hours'
+       CASE WHEN cs.investigated AND (cs.claim_status = '03' OR cs.r3 >= 0.75) THEN 'Y' ELSE 'N' END,
+       cs.receipt_date::timestamp + interval '10 hours', LEAST(gen.as_of(), COALESCE(cs.decision_date + 2, cs.receipt_date + 1))::timestamp + interval '18 hours'
 FROM gen.claim_stage cs
-JOIN gen.diag_cnt dc ON dc.claim_type = CASE cs.claim_type WHEN '09' THEN '04' WHEN '01' THEN '02' WHEN '06' THEN '04' WHEN '05' THEN '03' WHEN '10' THEN '02' ELSE cs.claim_type END
-JOIN gen.diag_pool dp ON dp.claim_type = dc.claim_type AND dp.idx = 1 + floor(cs.r2 * dc.cnt)::int
+JOIN customer.customer ins ON ins.customer_id = cs.insured_customer_id
+JOIN product.coverage cv ON cv.coverage_id = cs.coverage_id
+LEFT JOIN gen.coverage_dx cd ON cd.coverage_code = cv.coverage_code
+LEFT JOIN gen.dx_pool dp ON dp.gender = COALESCE(ins.gender, 'M') AND dp.idx = 1 + floor(cs.r2 * dp.cnt)::int
+     AND dp.dx = CASE WHEN cs.claim_type = '01' THEN CASE WHEN cs.accident_type = '01' THEN 'DEATH' ELSE 'DEATH_ACC' END
+                      WHEN cd.dx IS NOT NULL THEN cd.dx WHEN cs.accident_type IN ('02','03') THEN 'INJURY' WHEN cs.claim_type = '03' THEN 'SURGERY' ELSE 'HOSPITAL' END
 JOIN gen.hosp_pool hp ON hp.idx = 1 + floor(cs.r3 * :n_hosp)::int
 LEFT JOIN gen.user_pool up ON up.role_code = 'CLAIM_ADJUSTER' AND up.idx = 1 + (cs.claim_id % :n_adj)
 LEFT JOIN LATERAL (SELECT pp.customer_id FROM policy.policy_party pp WHERE pp.policy_id = cs.policy_id AND pp.party_role = '04' LIMIT 1) bf ON cs.claim_type = '01';
@@ -914,7 +1050,7 @@ SELECT cs.claim_id, COALESCE(cs.policy_coverage_id, pcm.policy_coverage_id), cs.
        CASE WHEN c.claim_status IN ('01','02','03') THEN NULL ELSE c.approved_amount END,
        CASE WHEN c.claim_status IN ('01','02','03') THEN NULL ELSE c.approved_amount END,
        CASE c.claim_status WHEN '05' THEN '01' WHEN '04' THEN '01' WHEN '07' THEN '02' WHEN '06' THEN CASE WHEN cs.r3 < 0.5 THEN '03' ELSE '04' END WHEN '08' THEN NULL ELSE NULL END,
-       CASE WHEN c.claim_status = '06' THEN (ARRAY['01','02','03','04','05'])[1 + floor(cs.r3 * 5)::int] WHEN c.claim_status = '07' THEN '03' END
+       CASE WHEN c.claim_status = '06' THEN CASE WHEN cs.investigated THEN CASE WHEN cs.r3 < 0.75 THEN '02' ELSE '05' END ELSE (ARRAY['01','02','03','04','05'])[1 + floor(cs.r3 * 5)::int] END WHEN c.claim_status = '07' THEN '03' END
 FROM gen.claim_stage cs
 JOIN claim.claim c ON c.claim_id = cs.claim_id
 LEFT JOIN LATERAL (SELECT pc.policy_coverage_id FROM policy.policy_coverage pc WHERE pc.policy_id = cs.policy_id AND pc.coverage_id = cs.coverage_id LIMIT 1) pcm ON cs.policy_coverage_id IS NULL;
@@ -929,6 +1065,15 @@ JOIN claim.claim c ON c.claim_id = cs.claim_id
 JOIN LATERAL (SELECT pc.policy_coverage_id, pc.coverage_id, pc.sum_assured FROM policy.policy_coverage pc JOIN product.coverage cv ON cv.coverage_id = pc.coverage_id
               WHERE pc.policy_id = cs.policy_id AND cv.benefit_type = '04' AND cv.benefit_basis = '03' AND pc.coverage_id <> cs.coverage_id LIMIT 1) pc ON true
 WHERE cs.claim_type IN ('02','03') AND cs.r1 < 0.30;
+
+-- 복수 담보 청구는 청구 건의 금액을 담보 합계에 맞춘다
+UPDATE claim.claim c
+   SET claimed_amount = s.claimed,
+       approved_amount = CASE WHEN c.approved_amount IS NOT NULL THEN s.approved END,
+       paid_amount = CASE WHEN c.paid_amount IS NOT NULL THEN s.approved END
+  FROM (SELECT claim_id, sum(claimed_amount) AS claimed, sum(approved_amount) AS approved FROM claim.claim_coverage GROUP BY claim_id HAVING count(*) > 1) s
+ WHERE s.claim_id = c.claim_id;
+ANALYZE claim.claim; ANALYZE claim.claim_coverage;   -- 이후 INSERT 의 실행 계획(=난수·ID 배정 순서)을 고정해 재현성을 지킨다
 
 INSERT INTO claim.claim_document (claim_id, document_type, file_name, file_size_bytes, storage_path, received_at, verified_yn, verified_by)
 SELECT c.claim_id, d.dtype, cd.code_name || '_' || c.claim_no || '.pdf', (100000 + floor(x.r * 4900000))::int,
@@ -951,26 +1096,28 @@ WHERE x.r >= d.need;
 INSERT INTO claim.claim_assessment (claim_id, assessment_seq, assessment_type, assessor_user_id, assessment_result, approved_amount, medical_advice_yn, assessed_at, comments)
 SELECT c.claim_id, 1,
        CASE WHEN c.adjuster_user_id IS NULL THEN '01' ELSE '02' END, c.adjuster_user_id,
-       CASE c.claim_status WHEN '05' THEN '01' WHEN '04' THEN '01' WHEN '07' THEN '02' WHEN '06' THEN '03' WHEN '03' THEN '04' WHEN '02' THEN '05' WHEN '08' THEN '05' ELSE '05' END,
-       c.approved_amount, 'N',
-       LEAST(gen.as_of(), c.receipt_date + 1 + floor(cs.r3 * 5)::int)::timestamp + interval '14 hours',
-       CASE c.claim_status WHEN '05' THEN '서류 확인 완료, 약관상 지급사유 해당' WHEN '07' THEN '일부 담보 보장범위 외 → 일부지급' WHEN '06' THEN '면책기간 내 진단 또는 고지의무 위반으로 부지급' WHEN '03' THEN '사고경위 확인 필요, 조사 의뢰' WHEN '02' THEN '추가 서류(진료기록) 요청' END
+       CASE WHEN cs.investigated THEN '04' ELSE CASE c.claim_status WHEN '05' THEN '01' WHEN '04' THEN '01' WHEN '07' THEN '02' WHEN '06' THEN '03' ELSE '05' END END,   -- 조사 건의 1차 결과는 '추가조사'
+       CASE WHEN NOT cs.investigated THEN c.approved_amount END, 'N',
+       LEAST(gen.as_of(), c.decision_date, c.receipt_date + CASE WHEN cs.investigated THEN 1 ELSE 1 + floor(cs.r3 * 5)::int END)::timestamp + interval '14 hours',
+       CASE CASE WHEN cs.investigated THEN '03' ELSE c.claim_status END WHEN '05' THEN '서류 확인 완료, 약관상 지급사유 해당' WHEN '04' THEN '서류 확인 완료, 약관상 지급사유 해당' WHEN '07' THEN '일부 담보 보장범위 외 → 일부지급' WHEN '06' THEN '면책기간 내 진단 또는 고지의무 위반으로 부지급' WHEN '03' THEN '사고경위 확인 필요, 조사 의뢰' WHEN '02' THEN '추가 서류(진료기록) 요청' END
 FROM claim.claim c JOIN gen.claim_stage cs ON cs.claim_id = c.claim_id
-WHERE c.claim_status <> '01';
+WHERE c.claim_status <> '01'
+ORDER BY c.claim_id;
 INSERT INTO claim.claim_assessment (claim_id, assessment_seq, assessment_type, assessor_user_id, assessment_result, approved_amount, medical_advice_yn, assessed_at, comments)
-SELECT c.claim_id, 2, CASE WHEN cs.r2 < 0.7 THEN '03' ELSE '04' END, up.user_id,
-       CASE c.claim_status WHEN '05' THEN '01' WHEN '07' THEN '02' WHEN '06' THEN '03' ELSE '05' END, c.approved_amount, CASE WHEN cs.r2 < 0.7 THEN 'Y' ELSE 'N' END,
-       LEAST(gen.as_of(), c.receipt_date + 5 + floor(cs.r3 * 10)::int)::timestamp + interval '16 hours',
-       CASE WHEN cs.r2 < 0.7 THEN '의료자문 결과: 진단 확정 소견과 부합' ELSE '손해사정 보고서 검토 완료' END
+SELECT c.claim_id, 2, CASE WHEN cs.investigated THEN '02' WHEN cs.r2 < 0.7 THEN '03' ELSE '04' END, up.user_id,
+       CASE c.claim_status WHEN '05' THEN '01' WHEN '07' THEN '02' WHEN '06' THEN '03' ELSE '05' END, c.approved_amount, CASE WHEN NOT cs.investigated AND cs.r2 < 0.7 THEN 'Y' ELSE 'N' END,
+       c.decision_date::timestamp + interval '16 hours',
+       CASE WHEN cs.investigated THEN CASE c.claim_status WHEN '05' THEN '조사 결과 이상 없음, 약관상 지급사유 해당' WHEN '06' THEN '조사 결과를 반영하여 부지급 결정' ELSE '조사 결과를 반영하여 일부지급 결정' END WHEN cs.r2 < 0.7 THEN '의료자문 결과: 진단 확정 소견과 부합' ELSE '손해사정 보고서 검토 완료' END
 FROM claim.claim c JOIN gen.claim_stage cs ON cs.claim_id = c.claim_id
 JOIN gen.user_pool up ON up.role_code = 'CLAIM_ADJUSTER' AND up.idx = 1 + ((c.claim_id * 7) % :n_adj)
-WHERE c.claim_status IN ('05','06','07') AND (c.claim_type IN ('01','02','05') OR c.claimed_amount > 20000000) AND cs.r1 < 0.30;
+WHERE c.claim_status IN ('05','06','07') AND (cs.investigated OR ((c.claim_type IN ('01','02','05') OR c.claimed_amount > 20000000) AND cs.r1 < 0.30))
+ORDER BY c.claim_id;
 
 INSERT INTO claim.claim_investigation (claim_id, investigator_user_id, investigation_type, start_date, end_date, result_code, result_summary)
 SELECT c.claim_id, up.user_id,
        CASE WHEN cs.r2 < 0.35 THEN '01' WHEN cs.r2 < 0.70 THEN '02' WHEN cs.r2 < 0.90 THEN '03' ELSE '04' END,
-       c.receipt_date + 2,
-       CASE WHEN c.claim_status = '03' THEN NULL ELSE LEAST(gen.as_of(), c.receipt_date + 9 + floor(cs.r3 * 25)::int) END,
+       LEAST(gen.as_of(), c.receipt_date + 2),
+       CASE WHEN c.claim_status = '03' THEN NULL ELSE c.decision_date - 2 END,
        CASE WHEN c.claim_status = '03' THEN '05' WHEN cs.r3 < 0.60 THEN '01' WHEN cs.r3 < 0.75 THEN '02' WHEN cs.r3 < 0.88 THEN '03' ELSE '04' END,
        CASE WHEN c.claim_status = '03' THEN '병원 진료기록 및 사고 경위 확인 진행 중'
             WHEN cs.r3 < 0.60 THEN '진료기록·사고경위 확인 결과 특이사항 없음'
@@ -979,11 +1126,12 @@ SELECT c.claim_id, up.user_id,
             ELSE '사고 일시·장소가 청구서 기재와 상이함' END
 FROM claim.claim c JOIN gen.claim_stage cs ON cs.claim_id = c.claim_id
 JOIN gen.user_pool up ON up.role_code = 'INVESTIGATOR' AND up.idx = 1 + (c.claim_id % :n_inv)
-WHERE c.fraud_suspicion_yn = 'Y' OR c.claim_status = '03' OR (cs.r4 > 0.96 AND c.claim_status IN ('05','06','07'));
+WHERE cs.investigated
+ORDER BY c.claim_id;
 
 INSERT INTO claim.claim_payment (claim_id, policy_id, paid_at, payment_seq, payment_type, amount, withholding_tax, net_amount, payee_customer_id, bank_code, account_no_masked, payment_status)
 -- 단일 지급 (92%) / 가지급+잔여 (8%)
-SELECT c.claim_id, c.policy_id, LEAST(gen.as_of(), c.decision_date + 1 + floor(cs.r1 * 2)::int)::timestamp + interval '11 hours', 1,
+SELECT c.claim_id, c.policy_id, LEAST(gen.as_of(), c.decision_date + 1 + floor(cs.r1 * 2)::int)::timestamp + interval '17 hours', 1,
        CASE WHEN cs.r2 < 0.08 THEN '02' ELSE '01' END,
        CASE WHEN cs.r2 < 0.08 THEN round(c.paid_amount * 0.3, -3) ELSE c.paid_amount END, 0,
        CASE WHEN cs.r2 < 0.08 THEN round(c.paid_amount * 0.3, -3) ELSE c.paid_amount END,
@@ -993,74 +1141,73 @@ FROM claim.claim c JOIN gen.claim_stage cs ON cs.claim_id = c.claim_id
 JOIN gen.bank_pool bp ON bp.idx = 1 + (c.claim_id % 19)
 WHERE c.claim_status IN ('05','07') AND c.paid_amount > 0
 UNION ALL
-SELECT c.claim_id, c.policy_id, LEAST(gen.as_of(), c.decision_date + 6 + floor(cs.r1 * 5)::int)::timestamp + interval '11 hours', 2, '01',
+SELECT c.claim_id, c.policy_id, LEAST(gen.as_of(), c.decision_date + 6 + floor(cs.r1 * 5)::int)::timestamp + interval '17 hours', 2, '01',
        c.paid_amount - round(c.paid_amount * 0.3, -3), 0, c.paid_amount - round(c.paid_amount * 0.3, -3), c.claimant_customer_id, bp.bank_code, gen.acct_masked(), '01'
 FROM claim.claim c JOIN gen.claim_stage cs ON cs.claim_id = c.claim_id
 JOIN gen.bank_pool bp ON bp.idx = 1 + (c.claim_id % 19)
 WHERE c.claim_status IN ('05','07') AND c.paid_amount > 0 AND cs.r2 < 0.08
 UNION ALL
 -- 지연이자 2%
-SELECT c.claim_id, c.policy_id, LEAST(gen.as_of(), c.decision_date + 12)::timestamp + interval '11 hours', 3, '03', round(c.paid_amount * 0.012, -2), 0, round(c.paid_amount * 0.012, -2),
+SELECT c.claim_id, c.policy_id, LEAST(gen.as_of(), c.decision_date + 12)::timestamp + interval '17 hours', 3, '03', round(c.paid_amount * 0.012, -2), 0, round(c.paid_amount * 0.012, -2),
        c.claimant_customer_id, bp.bank_code, gen.acct_masked(), '01'
 FROM claim.claim c JOIN gen.claim_stage cs ON cs.claim_id = c.claim_id
 JOIN gen.bank_pool bp ON bp.idx = 1 + (c.claim_id % 19)
 WHERE c.claim_status IN ('05','07') AND c.paid_amount > 0 AND cs.r4 BETWEEN 0.50 AND 0.52;
 
 -- ============================================================================
--- 6. 수수료 원장 (2024-01 이후 계약, 24개월)
+-- 6. 수수료 원장 (정산월 2024-01 이후: 2022년 이후 계약의 1~24개월분)
+--    commission_rate.rate 는 월환산보험료 대비 연간 지급률(%)이므로 12개월로 나눠 지급한다(일시납은 1회 지급).
+--    초년도 합계는 전속 700%, GA 805% 로 감독규정 한도(1,200%) 안에 있다.
 -- ============================================================================
 \echo '6. 수수료 원장 생성'
+CREATE TABLE gen.comm_base AS
+SELECT p.policy_id, p.agent_id, p.org_id, p.product_id, p.channel_type, p.contract_date, p.payment_frequency, p.policy_status, p.annualized_premium / 12 AS month_premium, e.end_date,
+       LEAST(CASE WHEN p.payment_frequency = '05' THEN 1 ELSE 24 END, gen.inst_count(p.contract_date, LEAST(COALESCE(e.end_date, gen.as_of()), gen.as_of()), 1)) AS months_paid
+FROM policy.policy p
+CROSS JOIN LATERAL (SELECT COALESCE(CASE WHEN p.reinstatement_count = 0 THEN p.lapse_date END, p.termination_date) AS end_date) e
+WHERE p.contract_date >= DATE '2022-01-01' AND p.policy_status <> '07';   -- 청약철회 계약은 수수료가 발생하지 않는다
+ANALYZE gen.comm_base;
+
 INSERT INTO commission.commission_ledger (agent_id, org_id, policy_id, settlement_month, commission_type, base_premium, rate, commission_amount, clawback_amount, tax_amount, net_amount, payment_status, paid_at)
-SELECT p.agent_id, p.org_id, p.policy_id, m.sm, CASE WHEN n.n <= 12 THEN '01' ELSE '02' END,
-       round(p.annualized_premium / 12), cr.rate,
-       round(p.annualized_premium / 12 * cr.rate / 100, -1), 0,
-       round(round(p.annualized_premium / 12 * cr.rate / 100, -1) * 0.033, -1),
-       round(p.annualized_premium / 12 * cr.rate / 100, -1) - round(round(p.annualized_premium / 12 * cr.rate / 100, -1) * 0.033, -1),
-       CASE WHEN m.sm >= date_trunc('month', gen.as_of())::date THEN '02' ELSE '03' END,
-       CASE WHEN m.sm < date_trunc('month', gen.as_of())::date THEN (m.sm + 24)::timestamp + interval '10 hours' END
-FROM policy.policy p
-CROSS JOIN LATERAL generate_series(1, LEAST(CASE WHEN p.payment_frequency = '05' THEN 1 ELSE 24 END,
-                                            ((extract(year FROM age(LEAST(COALESCE(p.lapse_date, p.termination_date, gen.as_of()), gen.as_of()), p.contract_date)) * 12
-                                            + extract(month FROM age(LEAST(COALESCE(p.lapse_date, p.termination_date, gen.as_of()), gen.as_of()), p.contract_date)))::int + 1))) AS n
-CROSS JOIN LATERAL (SELECT (date_trunc('month', p.contract_date) + make_interval(months => n.n))::date AS sm) m
-JOIN commission.commission_rate cr ON cr.product_id = p.product_id AND cr.channel_type = p.channel_type
-     AND cr.commission_type = CASE WHEN n.n <= 12 THEN '01' ELSE '02' END AND cr.policy_year = CASE WHEN n.n <= 12 THEN 1 ELSE 2 END
-WHERE p.contract_date >= DATE '2024-01-01' AND m.sm <= date_trunc('month', gen.as_of())::date
-UNION ALL
--- 13회차 유지율 보너스
-SELECT p.agent_id, p.org_id, p.policy_id, (date_trunc('month', p.contract_date) + interval '13 months')::date, '03',
-       round(p.annualized_premium / 12), cr.rate, round(p.annualized_premium / 12 * cr.rate / 100, -1), 0,
-       round(round(p.annualized_premium / 12 * cr.rate / 100, -1) * 0.033, -1),
-       round(p.annualized_premium / 12 * cr.rate / 100, -1) - round(round(p.annualized_premium / 12 * cr.rate / 100, -1) * 0.033, -1), '03',
-       (date_trunc('month', p.contract_date) + interval '13 months' + interval '24 days')::timestamptz
-FROM policy.policy p
-JOIN commission.commission_rate cr ON cr.product_id = p.product_id AND cr.channel_type = p.channel_type AND cr.commission_type = '03' AND cr.policy_year = 2
-WHERE p.contract_date >= DATE '2024-01-01' AND p.payment_frequency <> '05'
-  AND (date_trunc('month', p.contract_date) + interval '13 months')::date <= date_trunc('month', gen.as_of())::date
-  AND COALESCE(p.lapse_date, p.termination_date, gen.as_of()) > (p.contract_date + interval '13 months')::date
-UNION ALL
--- 환수: 13개월 내 실효/해지
-SELECT p.agent_id, p.org_id, p.policy_id, date_trunc('month', COALESCE(p.lapse_date, p.termination_date))::date + interval '1 month', '04',
-       round(p.annualized_premium / 12), cr.rate, 0,
-       round(p.annualized_premium / 12 * cr.rate / 100 * GREATEST(1, 13 - p.paid_installments) / 13.0 * p.paid_installments, -1),
-       0,
-       -round(p.annualized_premium / 12 * cr.rate / 100 * GREATEST(1, 13 - p.paid_installments) / 13.0 * p.paid_installments, -1), '03',
-       (date_trunc('month', COALESCE(p.lapse_date, p.termination_date))::date + interval '1 month' + interval '24 days')::timestamptz
-FROM policy.policy p
-JOIN commission.commission_rate cr ON cr.product_id = p.product_id AND cr.channel_type = p.channel_type AND cr.commission_type = '01' AND cr.policy_year = 1
-WHERE p.contract_date >= DATE '2024-01-01' AND p.policy_status IN ('03','04') AND p.payment_frequency <> '05'
-  AND COALESCE(p.lapse_date, p.termination_date) < (p.contract_date + interval '13 months')::date
-  AND (date_trunc('month', COALESCE(p.lapse_date, p.termination_date)) + interval '1 month')::date <= date_trunc('month', gen.as_of())::date;
+SELECT u.agent_id, u.org_id, u.policy_id, u.sm, u.ctype, round(u.month_premium), u.mrate, u.amt, u.clawback, round(u.amt * 0.033, -1), u.amt - round(u.amt * 0.033, -1) - u.clawback,
+       CASE WHEN u.sm >= date_trunc('month', gen.as_of())::date THEN '02' ELSE '03' END,
+       CASE WHEN u.sm < date_trunc('month', gen.as_of())::date THEN (u.sm + 24)::timestamp + interval '10 hours' END
+FROM (
+    -- 초년도(1~12개월) / 계속(13~24개월) 수수료
+    SELECT b.agent_id, b.org_id, b.policy_id, m.sm, cr.commission_type AS ctype, b.month_premium, r.mrate, round(b.month_premium * r.mrate / 100, -1) AS amt, 0::numeric AS clawback
+    FROM gen.comm_base b
+    CROSS JOIN LATERAL generate_series(1, b.months_paid) AS n(no)
+    CROSS JOIN LATERAL (SELECT (date_trunc('month', b.contract_date) + make_interval(months => n.no))::date AS sm) m
+    JOIN commission.commission_rate cr ON cr.product_id = b.product_id AND cr.channel_type = b.channel_type
+         AND cr.commission_type = CASE WHEN n.no <= 12 THEN '01' ELSE '02' END AND cr.policy_year = CASE WHEN n.no <= 12 THEN 1 ELSE 2 END
+    CROSS JOIN LATERAL (SELECT round(cr.rate / CASE WHEN b.payment_frequency = '05' THEN 1 ELSE 12 END, 4) AS mrate) r
+    UNION ALL
+    -- 13회차 유지율 보너스
+    SELECT b.agent_id, b.org_id, b.policy_id, (date_trunc('month', b.contract_date) + interval '13 months')::date, '03', b.month_premium, cr.rate, round(b.month_premium * cr.rate / 100, -1), 0
+    FROM gen.comm_base b
+    JOIN commission.commission_rate cr ON cr.product_id = b.product_id AND cr.channel_type = b.channel_type AND cr.commission_type = '03' AND cr.policy_year = 2
+    WHERE b.payment_frequency <> '05' AND COALESCE(b.end_date, gen.as_of()) > (b.contract_date + interval '13 months')::date
+    UNION ALL
+    -- 환수: 13개월 안에 실효·해지된 계약은 지급한 초년도 수수료 중 미경과분
+    SELECT b.agent_id, b.org_id, b.policy_id, (date_trunc('month', b.end_date) + interval '1 month')::date, '04', b.month_premium, r.mrate, 0,
+           round(b.month_premium * r.mrate / 100 * LEAST(12, b.months_paid) * GREATEST(1, 13 - b.months_paid) / 13.0, -1)
+    FROM gen.comm_base b
+    JOIN commission.commission_rate cr ON cr.product_id = b.product_id AND cr.channel_type = b.channel_type AND cr.commission_type = '01' AND cr.policy_year = 1
+    CROSS JOIN LATERAL (SELECT round(cr.rate / 12, 4) AS mrate) r
+    WHERE b.policy_status IN ('03','04') AND b.payment_frequency <> '05' AND b.end_date < (b.contract_date + interval '13 months')::date
+) u
+WHERE u.sm BETWEEN DATE '2024-01-01' AND date_trunc('month', gen.as_of())::date;
 
 -- ============================================================================
 -- 7. 재보험 출재 / 정산
+--    가입금액이 넘긴 보유한도 중 가장 높은 특약에 출재한다: 사망 3억 초과 QS → 5억 초과 Surplus → 10억 초과 임의재보험
 -- ============================================================================
 \echo '7. 재보험 생성'
 INSERT INTO reinsurance.cession (policy_coverage_id, policy_id, treaty_id, cession_date, ceded_sum_assured, cession_rate, cession_status)
-SELECT DISTINCT ON (pc.policy_coverage_id) pc.policy_coverage_id, pc.policy_id, t.treaty_id, p.contract_date + 1 + (pc.policy_coverage_id % 20)::int,
+SELECT DISTINCT ON (pc.policy_coverage_id) pc.policy_coverage_id, pc.policy_id, t.treaty_id, LEAST(gen.as_of(), p.contract_date + 1 + (pc.policy_coverage_id % 20)::int),
        CASE t.treaty_type WHEN '02' THEN LEAST(t.treaty_limit, pc.sum_assured - t.retention_amount) WHEN '04' THEN pc.sum_assured - t.retention_amount ELSE round(pc.sum_assured * t.cession_rate) END,
        round((CASE t.treaty_type WHEN '02' THEN LEAST(t.treaty_limit, pc.sum_assured - t.retention_amount) WHEN '04' THEN pc.sum_assured - t.retention_amount ELSE round(pc.sum_assured * t.cession_rate) END / pc.sum_assured)::numeric, 4),
-       CASE WHEN p.policy_status IN ('03','04','05','06','07') THEN '02' ELSE '01' END
+       CASE WHEN p.policy_status IN ('03','04','05','06') THEN '02' ELSE '01' END
 FROM policy.policy_coverage pc
 JOIN policy.policy p ON p.policy_id = pc.policy_id
 JOIN product.coverage c ON c.coverage_id = pc.coverage_id
@@ -1068,22 +1215,33 @@ JOIN reinsurance.treaty t ON t.covered_benefit_type = c.benefit_type AND t.treat
      AND p.contract_date >= t.effective_from AND p.contract_date <= COALESCE(t.effective_to, DATE '9999-12-31')
      AND pc.sum_assured > t.retention_amount
      AND (t.treaty_code <> 'TR-GROUP-QS' OR p.channel_type = '06') AND (t.treaty_code = 'TR-GROUP-QS' OR p.channel_type <> '06')
-     AND (t.treaty_type <> '04' OR pc.sum_assured > 1000000000)
-WHERE (c.benefit_type IN ('01','02','05','10') OR (c.benefit_type = '08' AND c.coverage_type = '01'))
-ORDER BY pc.policy_coverage_id, CASE t.treaty_type WHEN '04' THEN 0 WHEN '01' THEN 1 ELSE 2 END;
+WHERE p.policy_status <> '07' AND (c.benefit_type IN ('01','02','05','10') OR (c.benefit_type = '08' AND c.coverage_type = '01'))
+ORDER BY pc.policy_coverage_id, t.retention_amount DESC;
 
+ANALYZE reinsurance.cession; ANALYZE claim.claim; ANALYZE claim.claim_coverage; ANALYZE claim.claim_payment;
 INSERT INTO reinsurance.cession_premium (cession_id, treaty_id, policy_id, settlement_month, ceded_premium, ri_commission, recovered_claim, settlement_status)
-SELECT ce.cession_id, ce.treaty_id, ce.policy_id, q::date,
-       round(pc.premium * CASE p.payment_frequency WHEN '01' THEN 3 WHEN '02' THEN 1 WHEN '03' THEN 0.5 WHEN '04' THEN 0.25 ELSE 0.05 END * ce.cession_rate, -1),
-       round(pc.premium * CASE p.payment_frequency WHEN '01' THEN 3 WHEN '02' THEN 1 WHEN '03' THEN 0.5 WHEN '04' THEN 0.25 ELSE 0.05 END * ce.cession_rate * 0.25, -1),
-       CASE WHEN (ce.cession_id + extract(month FROM q)::int) % 97 = 0 THEN round(ce.ceded_sum_assured * 0.1, -4) ELSE 0 END,
-       CASE WHEN q::date >= date_trunc('quarter', gen.as_of())::date THEN '01' ELSE '03' END
-FROM reinsurance.cession ce
-JOIN policy.policy_coverage pc ON pc.policy_coverage_id = ce.policy_coverage_id
-JOIN policy.policy p ON p.policy_id = ce.policy_id
-CROSS JOIN LATERAL generate_series(date_trunc('quarter', GREATEST(ce.cession_date, DATE '2024-01-01'))::timestamp,
-                                   LEAST(gen.as_of(), COALESCE(p.lapse_date, p.termination_date, gen.as_of()))::timestamp, interval '3 months') q
-WHERE q::date >= date_trunc('quarter', ce.cession_date)::date;
+WITH prem AS (   -- 출재 유효기간의 분기별 출재보험료
+    SELECT ce.cession_id, q::date AS qm,
+           round(pc.premium * CASE p.payment_frequency WHEN '01' THEN 3 WHEN '02' THEN 1 WHEN '03' THEN 0.5 WHEN '04' THEN 0.25 ELSE 0.025 END * ce.cession_rate, -1) AS ceded_premium
+    FROM reinsurance.cession ce
+    JOIN policy.policy_coverage pc ON pc.policy_coverage_id = ce.policy_coverage_id
+    JOIN policy.policy p ON p.policy_id = ce.policy_id
+    CROSS JOIN LATERAL generate_series(date_trunc('quarter', GREATEST(ce.cession_date, DATE '2024-01-01'))::timestamp,
+                                       LEAST(gen.as_of(), COALESCE(CASE WHEN p.reinstatement_count = 0 THEN p.lapse_date END, p.termination_date, gen.as_of()))::timestamp, interval '3 months') q
+),
+recov AS (   -- 출재 담보에 실제로 지급된 보험금 × 출재율(지급 분기)
+    SELECT ce.cession_id, date_trunc('quarter', cp.paid_at)::date AS qm, round(sum(cc.approved_amount * ce.cession_rate)) AS recovered_claim
+    FROM reinsurance.cession ce
+    JOIN claim.claim_coverage cc ON cc.policy_coverage_id = ce.policy_coverage_id AND cc.approved_amount > 0
+    JOIN claim.claim_payment cp ON cp.claim_id = cc.claim_id AND cp.payment_seq = 1 AND cp.payment_status = '01' AND cp.paid_at >= TIMESTAMPTZ '2024-01-01'
+    GROUP BY 1, 2
+)
+SELECT ce.cession_id, ce.treaty_id, ce.policy_id, s.qm, s.ceded_premium, round(s.ceded_premium * 0.25, -1), s.recovered_claim,
+       CASE WHEN s.qm >= date_trunc('quarter', gen.as_of())::date THEN '01' ELSE '03' END
+FROM (SELECT cession_id, qm, sum(ceded_premium) AS ceded_premium, sum(recovered_claim) AS recovered_claim
+        FROM (SELECT cession_id, qm, ceded_premium, 0 AS recovered_claim FROM prem UNION ALL SELECT cession_id, qm, 0, recovered_claim FROM recov) u
+       GROUP BY cession_id, qm) s
+JOIN reinsurance.cession ce ON ce.cession_id = s.cession_id;
 
 -- ============================================================================
 -- 8. 회계 (분개 / 책임준비금 스냅샷)
@@ -1098,7 +1256,7 @@ SELECT d.dt, 'JB' || to_char(d.dt, 'YYYYMMDD') || lpad(d.org_id::text, 4, '0'), 
        'BILLING', 'DAILY_COLLECTION', NULL, NULL, d.org_id, '보험료 수납(' || to_char(d.dt, 'YYYY-MM-DD') || ') ' || d.cnt || '건', 'Y', d.dt::timestamp + interval '22 hours'
 FROM (SELECT pp.paid_at::date AS dt, p.org_id, sum(pp.paid_amount) AS amt, count(*) AS cnt
         FROM billing.premium_payment pp JOIN policy.policy p ON p.policy_id = pp.policy_id
-       WHERE pp.payment_status IN ('01','03') AND pp.paid_at >= TIMESTAMPTZ '2024-01-01'
+       WHERE pp.payment_status IN ('01','03','06') AND pp.paid_at >= TIMESTAMPTZ '2024-01-01'
        GROUP BY 1, 2) d
 CROSS JOIN (VALUES (1), (2)) l(line_no);
 -- (b) 보험금 지급 전표(건별)
@@ -1110,19 +1268,26 @@ SELECT cp.paid_at::date, 'JC' || to_char(cp.paid_at, 'YYYYMMDD') || lpad(cp.paym
 FROM claim.claim_payment cp JOIN claim.claim c ON c.claim_id = cp.claim_id JOIN policy.policy p ON p.policy_id = cp.policy_id
 CROSS JOIN (VALUES (1), (2)) l(line_no)
 WHERE cp.paid_at >= TIMESTAMPTZ '2024-01-01' AND cp.payment_status = '01';
--- (c) 모집인·월별 수수료 전표
+-- (c) 모집인·월별 수수료 지급 전표(지급일 25일): 비용은 세전(수수료 - 환수), 원천세는 예수금, 실지급액은 보통예금. 환수가 더 큰 달은 차·대변을 바꿔 기록한다
 INSERT INTO accounting.journal_entry (entry_date, journal_no, line_no, account_code, debit_amount, credit_amount, source_system, source_ref_type, source_ref_id, policy_id, cost_center_org_id, description, posted_yn, posted_at)
-SELECT (cl.settlement_month + 24)::date, 'JM' || to_char(cl.settlement_month, 'YYYYMM') || lpad(cl.agent_id::text, 7, '0'), l.line_no,
-       CASE l.line_no WHEN 1 THEN '5210' ELSE '2310' END,
-       CASE l.line_no WHEN 1 THEN cl.amt ELSE 0 END, CASE l.line_no WHEN 1 THEN 0 ELSE cl.amt END,
+SELECT (cl.settlement_month + 24)::date, 'JM' || to_char(cl.settlement_month, 'YYYYMM') || lpad(cl.agent_id::text, 7, '0'), l.line_no, l.account_code,
+       GREATEST(l.signed_amt, 0), GREATEST(-l.signed_amt, 0),
        'COMMISSION', 'AGENT_MONTHLY', cl.agent_id, NULL, cl.org_id, to_char(cl.settlement_month, 'YYYY-MM') || ' 모집수수료', 'Y', (cl.settlement_month + 24)::timestamp + interval '20 hours'
-FROM (SELECT agent_id, org_id, settlement_month, sum(net_amount) AS amt FROM commission.commission_ledger WHERE payment_status = '03' GROUP BY 1, 2, 3) cl
-CROSS JOIN (VALUES (1), (2)) l(line_no)
-WHERE cl.amt <> 0;
--- (d) 해약환급금 지급 전표
+FROM (SELECT agent_id, org_id, settlement_month, sum(commission_amount - clawback_amount) AS gross, sum(tax_amount) AS tax, sum(net_amount) AS net FROM commission.commission_ledger WHERE payment_status = '03' GROUP BY 1, 2, 3) cl
+CROSS JOIN LATERAL (VALUES (1, '5210', cl.gross), (2, '2500', -cl.tax), (3, '1110', -cl.net)) l(line_no, account_code, signed_amt)
+WHERE l.signed_amt <> 0;
+-- (c-2) 수수료 원천세 납부 전표: 다음 달 10일
+INSERT INTO accounting.journal_entry (entry_date, journal_no, line_no, account_code, debit_amount, credit_amount, source_system, source_ref_type, source_ref_id, policy_id, cost_center_org_id, description, posted_yn, posted_at)
+SELECT d.pay_date, 'JW' || to_char(t.settlement_month, 'YYYYMM') || '0000001', l.line_no, l.account_code, l.dr, l.cr,
+       'COMMISSION', 'TAX_REMITTANCE', NULL, NULL, 1, to_char(t.settlement_month, 'YYYY-MM') || ' 모집수수료 원천세 납부', 'Y', d.pay_date::timestamp + interval '15 hours'
+FROM (SELECT settlement_month, sum(tax_amount) AS tax FROM commission.commission_ledger WHERE payment_status = '03' GROUP BY 1) t
+CROSS JOIN LATERAL (SELECT (t.settlement_month + interval '1 month' + interval '9 days')::date AS pay_date) d
+CROSS JOIN LATERAL (VALUES (1, '2500', t.tax, 0), (2, '1110', 0, t.tax)) l(line_no, account_code, dr, cr)
+WHERE d.pay_date <= gen.as_of() AND t.tax > 0;
+-- (d) 해약환급금 지급 전표 (청약철회 환급은 비용이 아니라 수납 시 쌓은 부채의 반환)
 INSERT INTO accounting.journal_entry (entry_date, journal_no, line_no, account_code, debit_amount, credit_amount, source_system, source_ref_type, source_ref_id, policy_id, cost_center_org_id, description, posted_yn, posted_at)
 SELECT s.paid_at::date, 'JS' || to_char(s.paid_at, 'YYYYMMDD') || lpad(s.surrender_id::text, 10, '0'), l.line_no,
-       CASE l.line_no WHEN 1 THEN CASE s.surrender_type WHEN '03' THEN '5520' ELSE '5510' END ELSE '1110' END,
+       CASE l.line_no WHEN 1 THEN CASE s.surrender_type WHEN '03' THEN '2100' ELSE '5510' END ELSE '1110' END,
        CASE l.line_no WHEN 1 THEN s.paid_amount ELSE 0 END, CASE l.line_no WHEN 1 THEN 0 ELSE s.paid_amount END,
        'BILLING', 'SURRENDER', s.surrender_id, s.policy_id, p.org_id, CASE s.surrender_type WHEN '03' THEN '청약철회 환급' ELSE '해약환급금 지급' END, 'Y', s.paid_at + interval '5 hours'
 FROM policy.surrender s JOIN policy.policy p ON p.policy_id = s.policy_id
@@ -1139,18 +1304,47 @@ SELECT t.txn_at::date, 'JL' || to_char(t.txn_at, 'YYYYMMDD') || lpad(t.txn_id::t
 FROM policy.policy_loan_transaction t JOIN policy.policy p ON p.policy_id = t.policy_id
 CROSS JOIN (VALUES (1), (2)) l(line_no)
 WHERE t.txn_at >= TIMESTAMPTZ '2024-01-01';
--- (f) 월말 상품별 준비금 전입 전표
+-- (f) 월말 보험수익 인식 전표(상품별): 보험료는 수납 시 부채(2100)로 쌓고, 그 달 제공분을 수익으로 대체한다
+--     예상 보험금·환급금·사업비(4110) + CSM 상각(4120) + RA 해제(4130). 손실부담 상품군은 손실요소(5120)를 추가 적립
+--     비율은 상품군별 수납보험료 대비 가정치이며, 실제 보험금과의 차이가 상품군별 손익 차이로 나타난다
+CREATE TABLE gen.revenue_assumption (product_category text PRIMARY KEY, expected_rate numeric, csm_rate numeric, ra_rate numeric, loss_rate numeric);
+INSERT INTO gen.revenue_assumption VALUES
+ ('01', 0.300, 0.060, 0.010, 0), ('02', 0.550, 0.080, 0.015, 0), ('03', 0.600, 0.070, 0.015, 0), ('04', 0.600, 0.070, 0.015, 0),
+ ('05', 0.300, 0.015, 0.003, 0), ('06', 0.600, 0.010, 0.003, 0), ('07', 0.250, 0.030, 0.005, 0), ('08', 0.600, 0.070, 0.015, 0),
+ ('09', 1.100, 0, 0.020, 0.040), ('10', 0.600, 0.070, 0.015, 0), ('11', 0.900, 0, 0.020, 0.020);
 INSERT INTO accounting.journal_entry (entry_date, journal_no, line_no, account_code, debit_amount, credit_amount, source_system, source_ref_type, source_ref_id, policy_id, cost_center_org_id, description, posted_yn, posted_at)
-SELECT (m + interval '1 month' - interval '1 day')::date, 'JA' || to_char(m, 'YYYYMM') || lpad(p.product_id::text, 4, '0'), l.line_no,
-       CASE l.line_no WHEN 1 THEN '5120' ELSE '2110' END,
-       CASE l.line_no WHEN 1 THEN a.amt ELSE 0 END, CASE l.line_no WHEN 1 THEN 0 ELSE a.amt END,
-       'ACTUARIAL', 'RESERVE_MOVEMENT', p.product_id, NULL, 1, to_char(m, 'YYYY-MM') || ' ' || p.product_code || ' 보험계약부채 전입', 'Y', (m + interval '1 month')::timestamp + interval '3 hours'
-FROM product.product p
-JOIN (SELECT product_id, round((sum(annualized_premium) / 12 * 0.6)::numeric, -3) AS amt FROM policy.policy WHERE policy_status IN ('01','02') GROUP BY product_id) a ON a.product_id = p.product_id
-CROSS JOIN generate_series(DATE '2024-01-01', date_trunc('month', gen.as_of() - interval '1 month')::date, interval '1 month') m
-CROSS JOIN (VALUES (1), (2)) l(line_no)
-WHERE a.amt > 0;
-
+SELECT (pm.m + interval '1 month' - interval '1 day')::date, 'JA' || to_char(pm.m, 'YYYYMM') || lpad(p.product_id::text, 4, '0'), l.line_no, l.account_code, l.dr, l.cr,
+       'ACTUARIAL', CASE WHEN l.line_no <= 4 THEN 'REVENUE_RECOG' ELSE 'LOSS_COMPONENT' END, p.product_id, NULL, 1,
+       to_char(pm.m, 'YYYY-MM') || ' ' || p.product_code || CASE WHEN l.line_no <= 4 THEN ' 보험수익 인식' ELSE ' 손실요소 적립' END, 'Y', (pm.m + interval '1 month')::timestamp + interval '3 hours'
+FROM (SELECT date_trunc('month', pp.paid_at)::date AS m, po.product_id, sum(pp.paid_amount) AS amt
+        FROM billing.premium_payment pp JOIN policy.policy po ON po.policy_id = pp.policy_id
+       WHERE pp.payment_status IN ('01','03') AND pp.paid_at >= TIMESTAMPTZ '2024-01-01' AND pp.paid_at < date_trunc('month', gen.as_of())
+       GROUP BY 1, 2) pm
+JOIN product.product p ON p.product_id = pm.product_id
+JOIN gen.revenue_assumption ra ON ra.product_category = p.product_category
+CROSS JOIN LATERAL (SELECT round(pm.amt * ra.expected_rate) AS expected, round(pm.amt * ra.csm_rate) AS csm, round(pm.amt * ra.ra_rate) AS risk, round(pm.amt * ra.loss_rate) AS loss) v
+CROSS JOIN LATERAL (VALUES (1, '2100', v.expected + v.csm + v.risk, 0), (2, '4110', 0, v.expected), (3, '4120', 0, v.csm), (4, '4130', 0, v.risk),
+                           (5, '5120', v.loss, 0), (6, '2110', 0, v.loss)) l(line_no, account_code, dr, cr)
+WHERE l.dr + l.cr > 0;
+-- (g) 재보험 분기 전표(특약별): 분기말에 출재보험료(미지급)와 출재수수료·재보험금 회수(미수)를 인식한다
+INSERT INTO accounting.journal_entry (entry_date, journal_no, line_no, account_code, debit_amount, credit_amount, source_system, source_ref_type, source_ref_id, policy_id, cost_center_org_id, description, posted_yn, posted_at)
+SELECT (s.settlement_month + interval '3 months' - interval '1 day')::date, 'JR' || to_char(s.settlement_month, 'YYYYMM') || lpad(s.treaty_id::text, 4, '0'), l.line_no, l.account_code, l.dr, l.cr,
+       'REINSURANCE', 'TREATY_QUARTER', s.treaty_id, NULL, 1, to_char(s.settlement_month, 'YYYY"년" Q"분기"') || ' ' || t.treaty_code || ' 정산', 'Y', (s.settlement_month + interval '3 months')::timestamp + interval '2 hours'
+FROM (SELECT treaty_id, settlement_month, sum(ceded_premium) AS ceded, sum(ri_commission) AS ri_comm, sum(recovered_claim) AS recovered
+        FROM reinsurance.cession_premium WHERE settlement_status = '03' GROUP BY 1, 2) s
+JOIN reinsurance.treaty t ON t.treaty_id = s.treaty_id
+CROSS JOIN LATERAL (VALUES (1, '5310', s.ceded, 0), (2, '2330', 0, s.ceded), (3, '1410', s.ri_comm + s.recovered, 0), (4, '4310', 0, s.ri_comm), (5, '4300', 0, s.recovered)) l(line_no, account_code, dr, cr)
+WHERE l.dr + l.cr > 0;
+-- (g-2) 재보험 정산 전표: 다음 달 말에 미지급재보험료와 재보험미수금을 상계하고 차액을 주고받는다
+INSERT INTO accounting.journal_entry (entry_date, journal_no, line_no, account_code, debit_amount, credit_amount, source_system, source_ref_type, source_ref_id, policy_id, cost_center_org_id, description, posted_yn, posted_at)
+SELECT d.pay_date, 'JT' || to_char(s.settlement_month, 'YYYYMM') || lpad(s.treaty_id::text, 4, '0'), l.line_no, l.account_code, GREATEST(l.signed_amt, 0), GREATEST(-l.signed_amt, 0),
+       'REINSURANCE', 'TREATY_PAYMENT', s.treaty_id, NULL, 1, to_char(s.settlement_month, 'YYYY"년" Q"분기"') || ' ' || t.treaty_code || ' 정산대금', 'Y', d.pay_date::timestamp + interval '15 hours'
+FROM (SELECT treaty_id, settlement_month, sum(ceded_premium) AS ceded, sum(ri_commission + recovered_claim) AS receivable
+        FROM reinsurance.cession_premium WHERE settlement_status = '03' GROUP BY 1, 2) s
+JOIN reinsurance.treaty t ON t.treaty_id = s.treaty_id
+CROSS JOIN LATERAL (SELECT (s.settlement_month + interval '4 months' - interval '1 day')::date AS pay_date) d
+CROSS JOIN LATERAL (VALUES (1, '2330', s.ceded), (2, '1410', -s.receivable), (3, '1110', s.receivable - s.ceded)) l(line_no, account_code, signed_amt)
+WHERE d.pay_date <= gen.as_of() AND l.signed_amt <> 0;
 \echo '   책임준비금 월말 스냅샷 (' :reserve_months '개월)'
 INSERT INTO accounting.reserve_snapshot (snapshot_date, policy_id, product_id, ifrs17_group_id, policy_year, premium_reserve, unearned_premium_reserve, claim_reserve, surrender_value, best_estimate_liability, risk_adjustment, contractual_service_margin)
 SELECT sd.snap, p.policy_id, p.product_id, p.ifrs17_group_id, py.policy_year,
@@ -1160,7 +1354,8 @@ SELECT sd.snap, p.policy_id, p.product_id, p.ifrs17_group_id, py.policy_year,
        round(acc.acc_premium * COALESCE(rf.surrender_rate, 0.5)),
        round(acc.acc_premium * COALESCE(rf.reserve_rate, 0.6) * (0.92 + ((p.policy_id * 13) % 100) / 1000.0)),
        round(acc.acc_premium * COALESCE(rf.reserve_rate, 0.6) * 0.04),
-       GREATEST(0, round(acc.acc_premium * 0.08 * GREATEST(0, 1 - py.policy_year / NULLIF(GREATEST(p.payment_term, 1), 0)::numeric)))
+       CASE WHEN g.measurement_model = 'PAA' OR g.profitability_bucket = '02' THEN 0   -- PAA 와 손실부담 계약그룹에는 CSM 이 없다
+            ELSE GREATEST(0, round(acc.acc_premium * 0.08 * GREATEST(0, 1 - py.policy_year / GREATEST(p.payment_term, 1)::numeric))) END
 FROM generate_series(1, :reserve_months) i
 CROSS JOIN LATERAL (SELECT (date_trunc('month', gen.as_of()) - make_interval(months => i) + interval '1 month' - interval '1 day')::date AS snap) sd
 JOIN policy.policy p ON p.effective_date <= sd.snap
@@ -1172,7 +1367,8 @@ CROSS JOIN LATERAL (SELECT CASE WHEN p.payment_frequency = '05' THEN p.premium_a
                                 ELSE p.premium_amount * LEAST(p.paid_installments,
                                      ((extract(year FROM age(LEAST(sd.snap, p.payment_end_date), p.effective_date)) * 12 + extract(month FROM age(LEAST(sd.snap, p.payment_end_date), p.effective_date)))::int
                                        / CASE p.payment_frequency WHEN '01' THEN 1 WHEN '02' THEN 3 WHEN '03' THEN 6 ELSE 12 END) + 1) END AS acc_premium) acc
-LEFT JOIN product.reserve_factor rf ON rf.product_version_id = p.product_version_id AND rf.payment_term = p.payment_term AND rf.policy_year = py.policy_year;
+LEFT JOIN product.reserve_factor rf ON rf.product_version_id = p.product_version_id AND rf.payment_term = p.payment_term AND rf.policy_year = py.policy_year
+LEFT JOIN accounting.ifrs17_contract_group g ON g.group_id = p.ifrs17_group_id;
 
 -- ============================================================================
 -- 9. 고객서비스 (상담이력 / 민원)
@@ -1221,7 +1417,7 @@ SELECT 'CP' || to_char(x.recv, 'YYYYMMDD') || lpad(row_number() OVER (ORDER BY x
 FROM (
     SELECT c.claimant_customer_id AS customer_id, c.policy_id, c.claim_id, '02'::text AS ctype,
            c.decision_date::timestamp + interval '1 day' + make_interval(hours => 9 + floor(random() * 8)::int) AS recv, random() r1, random() r2, random() r3, random() r0, 0.65 AS need
-    FROM claim.claim c WHERE c.claim_status IN ('06','07') AND c.decision_date IS NOT NULL
+    FROM claim.claim c WHERE c.claim_status IN ('06','07') AND c.decision_date < gen.as_of()
     UNION ALL
     SELECT p.policyholder_customer_id, p.policy_id, NULL, (ARRAY['01','01','03','04','04','05','06'])[1 + floor(random() * 7)::int],
            gen.rts(GREATEST(p.contract_date, DATE '2019-01-01'), gen.as_of()), random(), random(), random(), random(), 0.985

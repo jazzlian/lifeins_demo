@@ -704,7 +704,7 @@ add(T('billing', 'premium_refund', '보험료환급', '과납/청약철회/무�
     C('account_no_masked', 'varchar(30)', '계좌번호마스킹'),
 ], idx=[I(('policy_id',))]))
 
-add(T('billing', 'lapse_notice', '납입최고/실효통지', '미납 계약에 대한 납입안내·최고(독촉)·실효예고·실효통지 발송 이력', kind='transaction', rows_sf1=521000, cols=[
+add(T('billing', 'lapse_notice', '납입최고/실효통지', '미납 계약에 대한 납입안내·최고(독촉)·실효예고·실효통지 발송 이력', kind='transaction', rows_sf1=378000, cols=[
     C('notice_id', 'bigint', '통지ID', pk=True, identity=True),
     C('policy_id', 'bigint', '계약ID', nn=True, fk='policy.policy.policy_id'),
     C('notice_type', 'varchar(2)', '통지유형', nn=True, desc='01 납입안내, 02 납입최고(독촉), 03 실효예고, 04 실효통지'),
@@ -718,7 +718,7 @@ add(T('billing', 'lapse_notice', '납입최고/실효통지', '미납 계약에 
 # ---------------------------------------------------------------------------
 # claim
 # ---------------------------------------------------------------------------
-add(T('claim', 'claim', '보험금청구(사고접수)', '사망/진단/수술/입원/장해/만기/연금 등 보험금 청구 접수 및 처리상태', kind='transaction', rows_sf1=231000, cols=[
+add(T('claim', 'claim', '보험금청구(사고접수)', '사망/진단/수술/입원/장해/만기/연금 등 보험금 청구 접수 및 처리상태', kind='transaction', rows_sf1=109000, cols=[
     C('claim_id', 'bigint', '청구ID', pk=True, identity=True),
     C('claim_no', 'varchar(20)', '청구번호', nn=True, uq=True),
     C('policy_id', 'bigint', '계약ID', nn=True, fk='policy.policy.policy_id'),
@@ -742,7 +742,7 @@ add(T('claim', 'claim', '보험금청구(사고접수)', '사망/진단/수술/�
     C('updated_at', 'timestamptz', '수정일시', nn=True, default='now()'),
 ], idx=[I(('policy_id',)), I(('insured_customer_id',)), I(('receipt_date',)), I(('claim_status',), where="claim_status IN ('01','02','03')"), I(('diagnosis_code',))]))
 
-add(T('claim', 'claim_coverage', '청구담보', '청구 건의 담보별 청구/사정/승인 금액 및 면부책 판단', kind='transaction', rows_sf1=241000, cols=[
+add(T('claim', 'claim_coverage', '청구담보', '청구 건의 담보별 청구/사정/승인 금액 및 면부책 판단', kind='transaction', rows_sf1=112000, cols=[
     C('claim_coverage_id', 'bigint', '청구담보ID', pk=True, identity=True),
     C('claim_id', 'bigint', '청구ID', nn=True, fk='claim.claim.claim_id'),
     C('policy_coverage_id', 'bigint', '계약담보ID', nn=True, fk='policy.policy_coverage.policy_coverage_id'),
@@ -754,7 +754,7 @@ add(T('claim', 'claim_coverage', '청구담보', '청구 건의 담보별 청구
     C('rejection_reason_code', 'varchar(2)', '부지급사유', desc='01 면책기간, 02 고지의무위반, 03 보장범위외, 04 서류미비, 05 중복청구'),
 ], idx=[I(('claim_id',)), I(('policy_coverage_id',))]))
 
-add(T('claim', 'claim_document', '청구서류', '청구서/진단서/영수증/사망진단서 등 접수 서류 메타데이터', kind='transaction', rows_sf1=1010000, cols=[
+add(T('claim', 'claim_document', '청구서류', '청구서/진단서/영수증/사망진단서 등 접수 서류 메타데이터', kind='transaction', rows_sf1=472000, cols=[
     C('document_id', 'bigint', '서류ID', pk=True, identity=True),
     C('claim_id', 'bigint', '청구ID', nn=True, fk='claim.claim.claim_id'),
     C('document_type', 'varchar(2)', '서류유형', nn=True, desc='01 청구서, 02 진단서, 03 진료비영수증, 04 입퇴원확인서, 05 수술확인서, 06 사망진단서, 07 가족관계증명서, 08 신분증, 09 통장사본, 10 기타'),
@@ -766,7 +766,7 @@ add(T('claim', 'claim_document', '청구서류', '청구서/진단서/영수증/
     C('verified_by', 'varchar(30)', '검증자'),
 ], idx=[I(('claim_id',))]))
 
-add(T('claim', 'claim_assessment', '보험금심사', '자동/심사자/의료자문/손해사정 단계별 심사 결과', kind='transaction', rows_sf1=244000, cols=[
+add(T('claim', 'claim_assessment', '보험금심사', '자동/심사자/의료자문/손해사정 단계별 심사 결과', kind='transaction', rows_sf1=116000, cols=[
     C('assessment_id', 'bigint', '심사ID', pk=True, identity=True),
     C('claim_id', 'bigint', '청구ID', nn=True, fk='claim.claim.claim_id'),
     C('assessment_seq', 'smallint', '심사차수', nn=True, default='1'),
@@ -779,7 +779,7 @@ add(T('claim', 'claim_assessment', '보험금심사', '자동/심사자/의료�
     C('comments', 'varchar(1000)', '심사의견'),
 ], uniques=[('claim_id', 'assessment_seq')]))
 
-add(T('claim', 'claim_investigation', '사고조사', '현장/의료기록/특별(SIU) 조사 결과', kind='transaction', rows_sf1=10300, cols=[
+add(T('claim', 'claim_investigation', '사고조사', '현장/의료기록/특별(SIU) 조사 결과', kind='transaction', rows_sf1=4320, cols=[
     C('investigation_id', 'bigint', '조사ID', pk=True, identity=True),
     C('claim_id', 'bigint', '청구ID', nn=True, fk='claim.claim.claim_id'),
     C('investigator_user_id', 'varchar(30)', '조사자ID', fk='common.app_user.user_id'),
@@ -791,7 +791,7 @@ add(T('claim', 'claim_investigation', '사고조사', '현장/의료기록/특�
     C('created_at', 'timestamptz', '생성일시', nn=True, default='now()'),
 ], idx=[I(('claim_id',))]))
 
-add(T('claim', 'claim_payment', '보험금지급이력', '보험금/가지급금/지연이자/환수 지급 트랜잭션 (월별 RANGE 파티션)', kind='history', rows_sf1=222000,
+add(T('claim', 'claim_payment', '보험금지급이력', '보험금/가지급금/지연이자/환수 지급 트랜잭션 (월별 RANGE 파티션)', kind='history', rows_sf1=106000,
       part=P('RANGE', 'paid_at', *WIN_FULL), cols=[
     C('payment_id', 'bigint', '지급ID', pk=True, seq=True),
     C('claim_id', 'bigint', '청구ID', nn=True, ref='claim.claim.claim_id'),
@@ -822,7 +822,7 @@ add(T('commission', 'commission_rate', '수수료율', '상품·채널·수수�
     C('effective_to', 'date', '적용종료일'),
 ], uniques=[('product_id', 'channel_type', 'commission_type', 'policy_year', 'effective_from')]))
 
-add(T('commission', 'commission_ledger', '수수료원장', '모집인·계약·정산월별 수수료 계산/확정/지급/환수 원장 (월별 RANGE 파티션)', kind='history', rows_sf1=4610000,
+add(T('commission', 'commission_ledger', '수수료원장', '모집인·계약·정산월별 수수료 계산/확정/지급/환수 원장 (월별 RANGE 파티션)', kind='history', rows_sf1=6820000,
       part=P('RANGE', 'settlement_month', *WIN_RECENT), cols=[
     C('ledger_id', 'bigint', '원장ID', pk=True, seq=True),
     C('agent_id', 'integer', '모집인ID', nn=True, ref='sales.agent.agent_id'),
@@ -867,7 +867,7 @@ add(T('reinsurance', 'treaty', '재보험특약(출재계약)', '비례(QS/Surpl
     C('treaty_status', 'varchar(2)', '특약상태', nn=True, default="'01'", desc='01 유효, 02 만료'),
 ]))
 
-add(T('reinsurance', 'cession', '출재', '보유한도 초과 계약담보의 재보험 출재 내역', kind='transaction', rows_sf1=148000, cols=[
+add(T('reinsurance', 'cession', '출재', '보유한도 초과 계약담보의 재보험 출재 내역', kind='transaction', rows_sf1=168000, cols=[
     C('cession_id', 'bigint', '출재ID', pk=True, identity=True),
     C('policy_coverage_id', 'bigint', '계약담보ID', nn=True, fk='policy.policy_coverage.policy_coverage_id'),
     C('policy_id', 'bigint', '계약ID', nn=True, fk='policy.policy.policy_id'),
@@ -968,7 +968,7 @@ add(T('service', 'contact_history', '고객상담이력', '콜센터/챗봇/앱/
     C('follow_up_required_yn', 'char(1)', '후속조치필요여부', nn=True, default="'N'"),
 ], idx=[I(('customer_id', 'contact_at')), I(('policy_id',), where='policy_id IS NOT NULL')]))
 
-add(T('service', 'complaint', '민원', '자체/금감원/소비자원 접수 민원 및 처리 결과', kind='transaction', rows_sf1=23700, cols=[
+add(T('service', 'complaint', '민원', '자체/금감원/소비자원 접수 민원 및 처리 결과', kind='transaction', rows_sf1=17800, cols=[
     C('complaint_id', 'bigint', '민원ID', pk=True, identity=True),
     C('complaint_no', 'varchar(20)', '민원번호', nn=True, uq=True),
     C('customer_id', 'bigint', '고객ID', nn=True, fk='customer.customer.customer_id'),

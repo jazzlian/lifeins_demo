@@ -80,7 +80,7 @@ UNION ALL SELECT 'audit.audit_log', count(*) FROM audit.audit_log;
 \echo '=== 6. 업무 분포 ==='
 SELECT common.fn_code_name('POLICY_STATUS', policy_status) AS policy_status, count(*) AS policies,
        round(100.0 * count(*) / sum(count(*)) OVER (), 1) AS pct,
-       pg_size_pretty(sum(annualized_premium)::bigint) AS annualized_premium_krw
+       round(sum(annualized_premium) / 1e8, 1) AS "annualized_premium(억원)"
 FROM policy.policy GROUP BY policy_status ORDER BY policy_status;
 
 SELECT common.fn_code_name('PRODUCT_CATEGORY', pr.product_category) AS category, count(*) AS policies,
@@ -111,13 +111,13 @@ UNION ALL SELECT 'default 파티션 유입(premium_payment)', count(*) FROM bill
 -- 최근 3개월 월별 수납 실적 (due_date 조건으로 3개 파티션만 스캔)
 SELECT to_char(due_date, 'YYYY-MM') AS due_month, count(*) AS installments,
        count(*) FILTER (WHERE payment_status = '01') AS paid, count(*) FILTER (WHERE payment_status = '02') AS unpaid,
-       pg_size_pretty(sum(paid_amount)::bigint) AS collected_krw
+       round(sum(paid_amount) / 1e8, 1) AS "collected(억원)"
 FROM billing.premium_payment
 WHERE due_date >= date_trunc('month', DATE '2026-09-15') - interval '2 months' AND due_date < DATE '2026-10-01'
 GROUP BY 1 ORDER BY 1;
 
 -- 지점별 2026년 신계약 실적 TOP 10
-SELECT o.org_name, count(*) AS new_policies, pg_size_pretty(sum(p.annualized_premium)::bigint) AS ape
+SELECT o.org_name, count(*) AS new_policies, round(sum(p.annualized_premium) / 1e8, 1) AS "ape(억원)"
 FROM policy.policy p JOIN sales.organization o ON o.org_id = p.org_id
 WHERE p.contract_date >= DATE '2026-01-01'
 GROUP BY o.org_name ORDER BY sum(p.annualized_premium) DESC LIMIT 10;
