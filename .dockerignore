@@ -1,0 +1,8 @@
+# 이미지를 만드는 데 필요한 것만 보낸다. .env 와 target 이 섞여 들어가지 않는다
+*
+!Cargo.toml
+!Cargo.lock
+!crates
+!sql
+!queries
+!docker

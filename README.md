@@ -14,6 +14,8 @@
 
 ## 1. 빠른 시작
 
+Docker 가 있으면 Rust 와 PostgreSQL 을 설치하지 않고 [1-5](#1-5-docker-로-띄우기) 의 명령 하나로 끝납니다. 직접 설치해 쓰려면 1-1 부터 따라 하세요.
+
 ### 1-1. 준비
 
 - [Rust](https://rustup.rs) 1.88 이상. Windows 에서는 설치할 때 안내하는 Visual Studio C++ 빌드 도구도 필요합니다.
@@ -48,6 +50,20 @@ Linux 와 macOS 에서는 `cp .env.example .env` 를 쓰고, 아래 명령의 `.
 - 직원 화면: <http://127.0.0.1:8080/staff>
 
 내 컴퓨터에서만 열리는 동안에는 비밀번호 없이 들어가는 **체험 로그인** 이 켜져 있어 바로 써 볼 수 있습니다.
+
+### 1-5. Docker 로 띄우기
+
+1-1 부터 1-4 까지를 컨테이너로 한 번에 합니다. 처음에는 이미지를 빌드하고 데이터(SF 0.1)를 만드느라 몇 분 걸립니다.
+
+```powershell
+docker compose up -d --build     # 이미지 빌드, 데이터 만들기(처음 한 번), 사이트 열기
+docker compose run --rm test     # 통합 시험. 일회용 데이터베이스를 따로 씁니다
+docker compose down              # 끄기. 데이터는 남습니다
+```
+
+주소는 1-4 와 같고, 데이터베이스는 `127.0.0.1:15432` 로 열립니다(사용자 `postgres`, 비밀번호 `lifeins`). `docker compose down -v` 는 데이터베이스와 올린 서류까지 지우므로 처음부터 다시 만들 때만 쓰세요.
+
+데이터 규모와 PostgreSQL 버전 바꾸기, 코드를 고치면서 보기, 문제 해결은 [docker/README.md](docker/README.md) 에 있습니다.
 
 ---
 
@@ -112,6 +128,8 @@ lifeins_demo/
 ├─ README.md                      이 문서
 ├─ .env.example                   접속 정보 견본
 ├─ Cargo.toml                     작업공간
+├─ Dockerfile, compose.yaml       컨테이너 이미지와 실행 구성 (1-5)
+├─ docker/                        컨테이너에서 쓰는 스크립트와 설명서
 ├─ crates/
 │  ├─ lifeins/                    실행 파일: build · verify · serve · staff-password · query · gen
 │  ├─ lifeins-model/              데이터모델(테이블 83개의 단일 소스)과 DDL · 데이터 사전 · ERD 생성기
