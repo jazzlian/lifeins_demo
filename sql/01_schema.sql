@@ -1,8 +1,8 @@
 -- ============================================================================
 --  lifeins : 생명보험사 업무 테스트용 데모 데이터베이스
 --  01. 스키마 / 테이블 / 기본키 / COMMENT
---  (자동 생성: tools/gen_ddl.py — 수정은 tools/model.py 에서)
---  대상: PostgreSQL 16/17 (EPAS 호환)
+--  (자동 생성: lifeins gen ddl — 수정은 crates/lifeins-model 에서)
+--  대상: PostgreSQL 16 이상
 -- ============================================================================
 \set ON_ERROR_STOP on
 SET client_min_messages = warning;
@@ -36,6 +36,8 @@ CREATE SCHEMA IF NOT EXISTS service;
 COMMENT ON SCHEMA service IS '고객서비스 - 고객 상담이력(콜센터/챗봇/앱), 민원';
 CREATE SCHEMA IF NOT EXISTS audit;
 COMMENT ON SCHEMA audit IS '감사/보안 - 시스템 감사로그, 개인정보 접근기록';
+CREATE SCHEMA IF NOT EXISTS digital;
+COMMENT ON SCHEMA digital IS '디지털채널 - 온라인회원·로그인·세션, 본인인증, 보험료설계, 온라인청약, 전자서명, 1:1문의, 알림, 공지·FAQ, 상품전시';
 CREATE SCHEMA IF NOT EXISTS gen;
 COMMENT ON SCHEMA gen IS '데모 데이터 생성용 헬퍼(적재 완료 후 삭제 가능)';
 
@@ -137,6 +139,58 @@ COMMENT ON COLUMN common.batch_job_log.ended_at IS '종료일시';
 COMMENT ON COLUMN common.batch_job_log.job_status IS '실행상태 (01 성공, 02 실패, 03 실행중)';
 COMMENT ON COLUMN common.batch_job_log.processed_count IS '처리건수';
 COMMENT ON COLUMN common.batch_job_log.error_message IS '오류메시지';
+
+-- 사용자인증정보 : 업무시스템 로그인용 비밀번호(Argon2id 해시)와 잠금 상태
+CREATE TABLE common.user_credential (
+    user_id                      varchar(30) NOT NULL,
+    password_hash                varchar(200) NOT NULL,
+    login_fail_count             smallint NOT NULL DEFAULT 0,
+    locked_until                 timestamptz,
+    password_changed_at          timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT pk_user_credential PRIMARY KEY (user_id)
+);
+COMMENT ON TABLE common.user_credential IS '사용자인증정보 - 업무시스템 로그인용 비밀번호(Argon2id 해시)와 잠금 상태';
+COMMENT ON COLUMN common.user_credential.user_id IS '사용자ID';
+COMMENT ON COLUMN common.user_credential.password_hash IS '비밀번호해시 (Argon2id PHC 문자열)';
+COMMENT ON COLUMN common.user_credential.login_fail_count IS '연속로그인실패횟수';
+COMMENT ON COLUMN common.user_credential.locked_until IS '잠금해제일시';
+COMMENT ON COLUMN common.user_credential.password_changed_at IS '비밀번호변경일시';
+
+-- 영업일 : 업무 기준일과 마감 상태. 영업중인 날은 항상 하루뿐이다
+CREATE TABLE common.business_day (
+    business_date                date NOT NULL,
+    day_status                   varchar(2) NOT NULL,
+    opened_at                    timestamptz NOT NULL DEFAULT now(),
+    closed_at                    timestamptz,
+    closed_by                    varchar(30),
+    CONSTRAINT pk_business_day PRIMARY KEY (business_date)
+);
+COMMENT ON TABLE common.business_day IS '영업일 - 업무 기준일과 마감 상태. 영업중인 날은 항상 하루뿐이다';
+COMMENT ON COLUMN common.business_day.business_date IS '영업일자';
+COMMENT ON COLUMN common.business_day.day_status IS '영업상태 (01 영업중, 02 마감)';
+COMMENT ON COLUMN common.business_day.opened_at IS '개시일시';
+COMMENT ON COLUMN common.business_day.closed_at IS '마감일시';
+COMMENT ON COLUMN common.business_day.closed_by IS '마감처리자';
+
+-- 업무파라미터 : 대출 한도율, 연체이율, 청약철회 기간처럼 정책에 따라 바뀌는 업무 기준값
+CREATE TABLE common.business_parameter (
+    param_code                   varchar(40) NOT NULL,
+    effective_from               date NOT NULL,
+    effective_to                 date,
+    param_name                   varchar(100) NOT NULL,
+    param_value                  numeric(18,4) NOT NULL,
+    unit                         varchar(10),
+    description                  varchar(500),
+    CONSTRAINT pk_business_parameter PRIMARY KEY (param_code, effective_from)
+);
+COMMENT ON TABLE common.business_parameter IS '업무파라미터 - 대출 한도율, 연체이율, 청약철회 기간처럼 정책에 따라 바뀌는 업무 기준값';
+COMMENT ON COLUMN common.business_parameter.param_code IS '파라미터코드';
+COMMENT ON COLUMN common.business_parameter.effective_from IS '적용시작일';
+COMMENT ON COLUMN common.business_parameter.effective_to IS '적용종료일';
+COMMENT ON COLUMN common.business_parameter.param_name IS '파라미터명';
+COMMENT ON COLUMN common.business_parameter.param_value IS '값';
+COMMENT ON COLUMN common.business_parameter.unit IS '단위';
+COMMENT ON COLUMN common.business_parameter.description IS '설명';
 
 -- ============================== customer (고객) ==============================
 -- 고객 : 개인/법인 고객 마스터(주민번호는 해시·마스킹 저장)
@@ -402,6 +456,8 @@ CREATE TABLE product.coverage (
     max_payment_count            integer,
     renewable_yn                 char(1) NOT NULL DEFAULT 'N',
     renewal_cycle_years          smallint,
+    self_pay_rate                numeric(5,2),
+    self_pay_min                 numeric(12,0),
     description                  varchar(500),
     CONSTRAINT pk_coverage PRIMARY KEY (coverage_id)
 );
@@ -416,6 +472,8 @@ COMMENT ON COLUMN product.coverage.waiting_period_days IS '면책기간(일)';
 COMMENT ON COLUMN product.coverage.max_payment_count IS '최대지급횟수';
 COMMENT ON COLUMN product.coverage.renewable_yn IS '갱신형여부';
 COMMENT ON COLUMN product.coverage.renewal_cycle_years IS '갱신주기(년)';
+COMMENT ON COLUMN product.coverage.self_pay_rate IS '자기부담률 (실손 담보에서 고객이 부담하는 비율(%). 급여 20, 비급여 30)';
+COMMENT ON COLUMN product.coverage.self_pay_min IS '최소자기부담금 (실손 통원 1회당 최소 공제액. 비율로 계산한 금액과 비교해 큰 쪽을 뺀다)';
 COMMENT ON COLUMN product.coverage.description IS '담보설명';
 
 -- 상품담보구성 : 상품버전별 가입 가능 담보와 가입금액/연령 한도
@@ -516,21 +574,45 @@ COMMENT ON COLUMN product.underwriting_rule.effective_from IS '적용시작일';
 COMMENT ON COLUMN product.underwriting_rule.effective_to IS '적용종료일';
 COMMENT ON COLUMN product.underwriting_rule.use_yn IS '사용여부';
 
--- 준비금계수 : 상품버전·납입기간·경과년도별 준비금율/해약환급률 계수
+-- 준비금계수 : 상품버전·보험기간·납입기간·경과년도별 준비금율/해약환급률 계수
 CREATE TABLE product.reserve_factor (
     product_version_id           integer NOT NULL,
+    insurance_term               smallint NOT NULL,
     payment_term                 smallint NOT NULL,
     policy_year                  smallint NOT NULL,
     reserve_rate                 numeric(8,6) NOT NULL,
     surrender_rate               numeric(8,6) NOT NULL,
-    CONSTRAINT pk_reserve_factor PRIMARY KEY (product_version_id, payment_term, policy_year)
+    CONSTRAINT pk_reserve_factor PRIMARY KEY (product_version_id, insurance_term, payment_term, policy_year)
 );
-COMMENT ON TABLE product.reserve_factor IS '준비금계수 - 상품버전·납입기간·경과년도별 준비금율/해약환급률 계수';
+COMMENT ON TABLE product.reserve_factor IS '준비금계수 - 상품버전·보험기간·납입기간·경과년도별 준비금율/해약환급률 계수';
 COMMENT ON COLUMN product.reserve_factor.product_version_id IS '상품버전ID';
-COMMENT ON COLUMN product.reserve_factor.payment_term IS '납입기간(년)';
+COMMENT ON COLUMN product.reserve_factor.insurance_term IS '보험기간(년) (999 는 종신)';
+COMMENT ON COLUMN product.reserve_factor.payment_term IS '납입기간(년) (0 은 일시납)';
 COMMENT ON COLUMN product.reserve_factor.policy_year IS '경과년도';
 COMMENT ON COLUMN product.reserve_factor.reserve_rate IS '준비금율 (납입보험료 누계 대비 준비금 비율)';
-COMMENT ON COLUMN product.reserve_factor.surrender_rate IS '해약환급률';
+COMMENT ON COLUMN product.reserve_factor.surrender_rate IS '해약환급률 (납입보험료 누계 대비 해약환급금 비율, 해약공제 반영)';
+
+-- 상품공시문서 : 상품버전별 약관·상품요약서·사업방법서·상품설명서(상품공시실 게시)
+CREATE TABLE product.product_document (
+    document_id                  integer NOT NULL GENERATED BY DEFAULT AS IDENTITY,
+    product_version_id           integer NOT NULL,
+    document_type                varchar(2) NOT NULL,
+    document_title               varchar(200) NOT NULL,
+    file_name                    varchar(200) NOT NULL,
+    page_count                   integer,
+    published_date               date NOT NULL,
+    use_yn                       char(1) NOT NULL DEFAULT 'Y',
+    CONSTRAINT pk_product_document PRIMARY KEY (document_id)
+);
+COMMENT ON TABLE product.product_document IS '상품공시문서 - 상품버전별 약관·상품요약서·사업방법서·상품설명서(상품공시실 게시)';
+COMMENT ON COLUMN product.product_document.document_id IS '문서ID';
+COMMENT ON COLUMN product.product_document.product_version_id IS '상품버전ID';
+COMMENT ON COLUMN product.product_document.document_type IS '문서유형 (01 보험약관, 02 상품요약서, 03 사업방법서, 04 상품설명서)';
+COMMENT ON COLUMN product.product_document.document_title IS '문서제목';
+COMMENT ON COLUMN product.product_document.file_name IS '파일명';
+COMMENT ON COLUMN product.product_document.page_count IS '쪽수';
+COMMENT ON COLUMN product.product_document.published_date IS '게시일';
+COMMENT ON COLUMN product.product_document.use_yn IS '게시여부';
 
 -- ============================== sales (영업조직) ==============================
 -- 영업조직 : 본사-사업본부-지역단-지점 계층 및 채널
@@ -727,7 +809,7 @@ COMMENT ON TABLE underwriting.health_disclosure IS '계약전알릴의무(고지
 COMMENT ON COLUMN underwriting.health_disclosure.disclosure_id IS '고지ID';
 COMMENT ON COLUMN underwriting.health_disclosure.application_id IS '청약ID';
 COMMENT ON COLUMN underwriting.health_disclosure.insured_customer_id IS '피보험자고객ID';
-COMMENT ON COLUMN underwriting.health_disclosure.question_code IS '질문코드 (Q01 3개월내 진단/투약, Q02 1년내 추가검사, Q03 5년내 입원/수술, Q04 5년내 10대질병, Q05 현재 복용약, Q06 흡연, Q07 음주, Q08 위험직업/취미, Q09 장애, Q10 해외체류 계획)';
+COMMENT ON COLUMN underwriting.health_disclosure.question_code IS '질문코드 (Q01 3개월내 진단/투약, Q02 1년내 추가검사, Q03 5년내 입원/수술, Q04 5년내 10대질병, Q05 현재 복용약, Q06 흡연, Q07 음주, Q08 위험직업/취미, Q09 장애, Q10 해외체류 계획, Q11 키·몸무게)';
 COMMENT ON COLUMN underwriting.health_disclosure.answer_yn IS '답변여부';
 COMMENT ON COLUMN underwriting.health_disclosure.detail_text IS '상세내용';
 COMMENT ON COLUMN underwriting.health_disclosure.disclosed_at IS '고지일시';
@@ -797,6 +879,52 @@ COMMENT ON COLUMN underwriting.underwriting_decision.exclusion_period_months IS 
 COMMENT ON COLUMN underwriting.underwriting_decision.applied_rule_ids IS '적용규칙ID목록';
 COMMENT ON COLUMN underwriting.underwriting_decision.decided_at IS '결정일시';
 COMMENT ON COLUMN underwriting.underwriting_decision.comments IS '심사의견';
+
+-- 청약관계자 : 청약서에 지정한 수익자와 지정대리청구인. 계약이 성립하면 계약관계자로 옮긴다
+CREATE TABLE underwriting.application_party (
+    application_party_id         bigint NOT NULL GENERATED BY DEFAULT AS IDENTITY,
+    application_id               bigint NOT NULL,
+    party_role                   varchar(2) NOT NULL,
+    customer_id                  bigint,
+    party_name                   varchar(50) NOT NULL,
+    relation_to_insured          varchar(2) NOT NULL,
+    beneficiary_share_rate       numeric(5,2),
+    created_at                   timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT pk_application_party PRIMARY KEY (application_party_id)
+);
+COMMENT ON TABLE underwriting.application_party IS '청약관계자 - 청약서에 지정한 수익자와 지정대리청구인. 계약이 성립하면 계약관계자로 옮긴다';
+COMMENT ON COLUMN underwriting.application_party.application_party_id IS '청약관계자ID';
+COMMENT ON COLUMN underwriting.application_party.application_id IS '청약ID';
+COMMENT ON COLUMN underwriting.application_party.party_role IS '관계자역할 (04 사망수익자, 05 만기/생존수익자, 06 지정대리청구인)';
+COMMENT ON COLUMN underwriting.application_party.customer_id IS '고객ID (법정상속인으로 지정하면 NULL)';
+COMMENT ON COLUMN underwriting.application_party.party_name IS '관계자명';
+COMMENT ON COLUMN underwriting.application_party.relation_to_insured IS '피보험자와의관계';
+COMMENT ON COLUMN underwriting.application_party.beneficiary_share_rate IS '수익자지분율(%)';
+COMMENT ON COLUMN underwriting.application_party.created_at IS '생성일시';
+
+-- 고지질문 : 계약 전 알릴의무 질문의 원문과 안내문, 상품유형별 적용 여부
+CREATE TABLE underwriting.disclosure_question (
+    question_code                varchar(10) NOT NULL,
+    question_text                varchar(500) NOT NULL,
+    help_text                    varchar(500),
+    detail_prompt                varchar(200),
+    answer_type                  varchar(2) NOT NULL,
+    protection_yn                char(1) NOT NULL DEFAULT 'Y',
+    savings_yn                   char(1) NOT NULL DEFAULT 'N',
+    sort_order                   smallint NOT NULL,
+    use_yn                       char(1) NOT NULL DEFAULT 'Y',
+    CONSTRAINT pk_disclosure_question PRIMARY KEY (question_code)
+);
+COMMENT ON TABLE underwriting.disclosure_question IS '고지질문 - 계약 전 알릴의무 질문의 원문과 안내문, 상품유형별 적용 여부';
+COMMENT ON COLUMN underwriting.disclosure_question.question_code IS '질문코드';
+COMMENT ON COLUMN underwriting.disclosure_question.question_text IS '질문내용';
+COMMENT ON COLUMN underwriting.disclosure_question.help_text IS '안내문';
+COMMENT ON COLUMN underwriting.disclosure_question.detail_prompt IS '상세입력안내 (''예'' 라고 답했을 때 상세 내용을 묻는 문구)';
+COMMENT ON COLUMN underwriting.disclosure_question.answer_type IS '답변형식 (01 예/아니오, 02 수치입력)';
+COMMENT ON COLUMN underwriting.disclosure_question.protection_yn IS '보장성적용여부';
+COMMENT ON COLUMN underwriting.disclosure_question.savings_yn IS '저축성적용여부';
+COMMENT ON COLUMN underwriting.disclosure_question.sort_order IS '정렬순서';
+COMMENT ON COLUMN underwriting.disclosure_question.use_yn IS '사용여부';
 
 -- ============================== policy (보험계약/보전) ==============================
 -- 보험계약 : 성립된 보험계약 마스터(계약일·책임개시·만기·납입조건·상태)
@@ -1105,6 +1233,28 @@ COMMENT ON COLUMN policy.reinstatement.uw_required_yn IS '재심사필요여부'
 COMMENT ON COLUMN policy.reinstatement.reinstatement_status IS '부활상태 (01 신청, 02 승인, 03 거절)';
 COMMENT ON COLUMN policy.reinstatement.created_at IS '생성일시';
 
+-- 증명서발급이력 : 보험증권·납입증명서·가입확인서 발급 내역
+CREATE TABLE policy.certificate_issue (
+    certificate_id               bigint NOT NULL GENERATED BY DEFAULT AS IDENTITY,
+    certificate_no               varchar(20) NOT NULL,
+    policy_id                    bigint NOT NULL,
+    customer_id                  bigint NOT NULL,
+    certificate_type             varchar(2) NOT NULL,
+    target_year                  smallint,
+    issue_channel                varchar(2) NOT NULL,
+    issued_at                    timestamptz NOT NULL,
+    CONSTRAINT pk_certificate_issue PRIMARY KEY (certificate_id)
+);
+COMMENT ON TABLE policy.certificate_issue IS '증명서발급이력 - 보험증권·납입증명서·가입확인서 발급 내역';
+COMMENT ON COLUMN policy.certificate_issue.certificate_id IS '발급ID';
+COMMENT ON COLUMN policy.certificate_issue.certificate_no IS '발급번호';
+COMMENT ON COLUMN policy.certificate_issue.policy_id IS '계약ID';
+COMMENT ON COLUMN policy.certificate_issue.customer_id IS '신청고객ID';
+COMMENT ON COLUMN policy.certificate_issue.certificate_type IS '증명서유형 (01 보험증권, 02 보험료납입증명서, 03 보험가입확인서, 04 해약환급금확인서)';
+COMMENT ON COLUMN policy.certificate_issue.target_year IS '대상연도 (납입증명서의 납입연도)';
+COMMENT ON COLUMN policy.certificate_issue.issue_channel IS '발급채널 (01 콜센터, 02 모바일앱, 03 홈페이지, 04 지점, 05 설계사)';
+COMMENT ON COLUMN policy.certificate_issue.issued_at IS '발급일시';
+
 -- ============================== billing (수납) ==============================
 -- 납입계좌 : 자동이체 계좌/신용카드 등 보험료 결제수단(마스킹 저장)
 CREATE TABLE billing.payment_account (
@@ -1222,6 +1372,44 @@ COMMENT ON COLUMN billing.lapse_notice.delivered_yn IS '도달여부';
 COMMENT ON COLUMN billing.lapse_notice.unpaid_installments IS '미납회차수';
 COMMENT ON COLUMN billing.lapse_notice.unpaid_amount IS '미납금액';
 
+-- 온라인결제거래 : 홈페이지·앱에서 실시간으로 처리한 결제의 승인·실패 내역
+CREATE TABLE billing.payment_transaction (
+    payment_txn_id               bigint NOT NULL GENERATED BY DEFAULT AS IDENTITY,
+    txn_no                       varchar(24) NOT NULL,
+    customer_id                  bigint NOT NULL,
+    policy_id                    bigint,
+    application_id               bigint,
+    payment_purpose              varchar(2) NOT NULL,
+    payment_method               varchar(2) NOT NULL,
+    bank_code                    varchar(3),
+    account_no_masked            varchar(30),
+    amount                       numeric(15,0) NOT NULL,
+    txn_status                   varchar(2) NOT NULL,
+    approval_no                  varchar(20),
+    result_message               varchar(200),
+    access_channel               varchar(2) NOT NULL,
+    requested_at                 timestamptz NOT NULL,
+    approved_at                  timestamptz,
+    CONSTRAINT pk_payment_transaction PRIMARY KEY (payment_txn_id)
+);
+COMMENT ON TABLE billing.payment_transaction IS '온라인결제거래 - 홈페이지·앱에서 실시간으로 처리한 결제의 승인·실패 내역';
+COMMENT ON COLUMN billing.payment_transaction.payment_txn_id IS '결제거래ID';
+COMMENT ON COLUMN billing.payment_transaction.txn_no IS '결제번호';
+COMMENT ON COLUMN billing.payment_transaction.customer_id IS '고객ID';
+COMMENT ON COLUMN billing.payment_transaction.policy_id IS '계약ID';
+COMMENT ON COLUMN billing.payment_transaction.application_id IS '청약ID';
+COMMENT ON COLUMN billing.payment_transaction.payment_purpose IS '결제목적 (01 초회보험료, 02 계속보험료, 03 부활보험료, 04 약관대출상환)';
+COMMENT ON COLUMN billing.payment_transaction.payment_method IS '결제수단 (01 계좌이체, 02 신용카드, 03 간편결제)';
+COMMENT ON COLUMN billing.payment_transaction.bank_code IS '은행/카드사코드';
+COMMENT ON COLUMN billing.payment_transaction.account_no_masked IS '계좌/카드번호마스킹';
+COMMENT ON COLUMN billing.payment_transaction.amount IS '결제금액';
+COMMENT ON COLUMN billing.payment_transaction.txn_status IS '거래상태 (01 승인, 02 실패, 03 취소)';
+COMMENT ON COLUMN billing.payment_transaction.approval_no IS '승인번호';
+COMMENT ON COLUMN billing.payment_transaction.result_message IS '결과메시지';
+COMMENT ON COLUMN billing.payment_transaction.access_channel IS '접속채널 (01 PC웹, 02 모바일웹, 03 모바일앱)';
+COMMENT ON COLUMN billing.payment_transaction.requested_at IS '요청일시';
+COMMENT ON COLUMN billing.payment_transaction.approved_at IS '승인일시';
+
 -- ============================== claim (보험금지급) ==============================
 -- 보험금청구(사고접수) : 사망/진단/수술/입원/장해/만기/연금 등 보험금 청구 접수 및 처리상태
 CREATE TABLE claim.claim (
@@ -1244,6 +1432,9 @@ CREATE TABLE claim.claim (
     decision_date                date,
     adjuster_user_id             varchar(30),
     fraud_suspicion_yn           char(1) NOT NULL DEFAULT 'N',
+    accident_detail              varchar(500),
+    payout_bank_code             varchar(3),
+    payout_account_no_masked     varchar(30),
     created_at                   timestamptz NOT NULL DEFAULT now(),
     updated_at                   timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT pk_claim PRIMARY KEY (claim_id)
@@ -1260,7 +1451,7 @@ COMMENT ON COLUMN claim.claim.accident_type IS '사고유형 (01 질병, 02 상�
 COMMENT ON COLUMN claim.claim.diagnosis_code IS '진단코드(KCD)';
 COMMENT ON COLUMN claim.claim.hospital_name IS '병원명';
 COMMENT ON COLUMN claim.claim.receipt_date IS '접수일';
-COMMENT ON COLUMN claim.claim.receipt_channel IS '접수채널 (01 모바일앱, 02 콜센터, 03 방문, 04 팩스/우편, 05 설계사)';
+COMMENT ON COLUMN claim.claim.receipt_channel IS '접수채널 (01 모바일앱, 02 콜센터, 03 방문, 04 팩스/우편, 05 설계사, 06 홈페이지)';
 COMMENT ON COLUMN claim.claim.claimed_amount IS '청구금액';
 COMMENT ON COLUMN claim.claim.approved_amount IS '승인금액';
 COMMENT ON COLUMN claim.claim.paid_amount IS '지급금액';
@@ -1268,6 +1459,9 @@ COMMENT ON COLUMN claim.claim.claim_status IS '청구상태 (01 접수, 02 심�
 COMMENT ON COLUMN claim.claim.decision_date IS '결정일';
 COMMENT ON COLUMN claim.claim.adjuster_user_id IS '보상담당자ID';
 COMMENT ON COLUMN claim.claim.fraud_suspicion_yn IS '사기의심여부';
+COMMENT ON COLUMN claim.claim.accident_detail IS '사고내용 (청구인이 적은 사고·진단 경위)';
+COMMENT ON COLUMN claim.claim.payout_bank_code IS '수령은행코드';
+COMMENT ON COLUMN claim.claim.payout_account_no_masked IS '수령계좌번호마스킹';
 COMMENT ON COLUMN claim.claim.created_at IS '생성일시';
 COMMENT ON COLUMN claim.claim.updated_at IS '수정일시';
 
@@ -1277,6 +1471,7 @@ CREATE TABLE claim.claim_coverage (
     claim_id                     bigint NOT NULL,
     policy_coverage_id           bigint NOT NULL,
     coverage_id                  integer NOT NULL,
+    medical_expense              numeric(15,0),
     claimed_amount               numeric(15,0) NOT NULL,
     assessed_amount              numeric(15,0),
     approved_amount              numeric(15,0),
@@ -1289,6 +1484,7 @@ COMMENT ON COLUMN claim.claim_coverage.claim_coverage_id IS '청구담보ID';
 COMMENT ON COLUMN claim.claim_coverage.claim_id IS '청구ID';
 COMMENT ON COLUMN claim.claim_coverage.policy_coverage_id IS '계약담보ID';
 COMMENT ON COLUMN claim.claim_coverage.coverage_id IS '담보ID';
+COMMENT ON COLUMN claim.claim_coverage.medical_expense IS '본인부담의료비 (실손 담보만. 영수증에서 고객이 실제로 낸 금액. 자기부담금을 빼면 청구금액이 된다)';
 COMMENT ON COLUMN claim.claim_coverage.claimed_amount IS '청구금액';
 COMMENT ON COLUMN claim.claim_coverage.assessed_amount IS '사정금액';
 COMMENT ON COLUMN claim.claim_coverage.approved_amount IS '승인금액';
@@ -1695,7 +1891,7 @@ COMMENT ON COLUMN service.contact_history.contact_id IS '상담ID';
 COMMENT ON COLUMN service.contact_history.customer_id IS '고객ID';
 COMMENT ON COLUMN service.contact_history.policy_id IS '계약ID';
 COMMENT ON COLUMN service.contact_history.contact_at IS '상담일시';
-COMMENT ON COLUMN service.contact_history.channel_code IS '상담채널 (01 콜센터인바운드, 02 콜센터아웃바운드, 03 챗봇, 04 채팅상담, 05 방문(고객플라자), 06 모바일앱, 07 이메일, 08 설계사)';
+COMMENT ON COLUMN service.contact_history.channel_code IS '상담채널 (01 콜센터인바운드, 02 콜센터아웃바운드, 03 챗봇, 04 채팅상담, 05 방문(고객플라자), 06 모바일앱, 07 이메일, 08 설계사, 09 홈페이지(1:1문의))';
 COMMENT ON COLUMN service.contact_history.contact_category IS '상담유형 (01 계약조회, 02 보험료납입/이체, 03 보험금청구, 04 계약변경, 05 해지/환급금, 06 대출, 07 상품문의, 08 불만/민원, 09 주소/연락처변경, 10 증명서발급)';
 COMMENT ON COLUMN service.contact_history.contact_summary IS '상담요약';
 COMMENT ON COLUMN service.contact_history.handled_by IS '상담원ID';
@@ -1801,5 +1997,314 @@ COMMENT ON COLUMN audit.personal_data_access_log.purpose_code IS '접근목적 (
 COMMENT ON COLUMN audit.personal_data_access_log.menu_code IS '메뉴코드';
 COMMENT ON COLUMN audit.personal_data_access_log.client_ip IS '클라이언트IP';
 COMMENT ON COLUMN audit.personal_data_access_log.record_count IS '조회건수';
+
+-- ============================== digital (디지털채널) ==============================
+-- 온라인회원 : 홈페이지·앱 로그인 계정. 고객 한 명이 계정 하나를 갖는다
+CREATE TABLE digital.online_account (
+    account_id                   bigint NOT NULL GENERATED BY DEFAULT AS IDENTITY,
+    customer_id                  bigint NOT NULL,
+    login_id                     varchar(30) NOT NULL,
+    password_hash                varchar(200),
+    account_status               varchar(2) NOT NULL DEFAULT '01',
+    join_channel                 varchar(2) NOT NULL,
+    joined_at                    timestamptz NOT NULL,
+    last_login_at                timestamptz,
+    login_fail_count             smallint NOT NULL DEFAULT 0,
+    locked_until                 timestamptz,
+    password_changed_at          timestamptz,
+    withdrawn_at                 timestamptz,
+    CONSTRAINT pk_online_account PRIMARY KEY (account_id),
+    CONSTRAINT ck_online_account_1 CHECK (login_id = lower(login_id))
+);
+COMMENT ON TABLE digital.online_account IS '온라인회원 - 홈페이지·앱 로그인 계정. 고객 한 명이 계정 하나를 갖는다';
+COMMENT ON COLUMN digital.online_account.account_id IS '회원ID';
+COMMENT ON COLUMN digital.online_account.customer_id IS '고객ID';
+COMMENT ON COLUMN digital.online_account.login_id IS '로그인ID (소문자로 저장)';
+COMMENT ON COLUMN digital.online_account.password_hash IS '비밀번호해시 (Argon2id PHC 문자열. NULL 이면 비밀번호 로그인 불가(생성 데이터))';
+COMMENT ON COLUMN digital.online_account.account_status IS '계정상태 (01 정상, 02 잠금, 03 휴면, 04 탈퇴)';
+COMMENT ON COLUMN digital.online_account.join_channel IS '가입채널 (01 PC웹, 02 모바일웹, 03 모바일앱)';
+COMMENT ON COLUMN digital.online_account.joined_at IS '가입일시';
+COMMENT ON COLUMN digital.online_account.last_login_at IS '최종로그인일시';
+COMMENT ON COLUMN digital.online_account.login_fail_count IS '연속로그인실패횟수';
+COMMENT ON COLUMN digital.online_account.locked_until IS '잠금해제일시';
+COMMENT ON COLUMN digital.online_account.password_changed_at IS '비밀번호변경일시';
+COMMENT ON COLUMN digital.online_account.withdrawn_at IS '탈퇴일시';
+
+-- 로그인이력 : 온라인회원 로그인 시도 결과 (월별 RANGE 파티션)
+CREATE SEQUENCE digital.login_history_login_history_id_seq;
+CREATE TABLE digital.login_history (
+    login_history_id             bigint NOT NULL DEFAULT nextval('digital.login_history_login_history_id_seq'),
+    account_id                   bigint NOT NULL,
+    logged_in_at                 timestamptz NOT NULL,
+    login_method                 varchar(2) NOT NULL,
+    access_channel               varchar(2) NOT NULL,
+    result_code                  varchar(2) NOT NULL,
+    client_ip                    inet,
+    CONSTRAINT pk_login_history PRIMARY KEY (login_history_id, logged_in_at)
+) PARTITION BY RANGE (logged_in_at);
+ALTER SEQUENCE digital.login_history_login_history_id_seq OWNED BY digital.login_history.login_history_id;
+COMMENT ON TABLE digital.login_history IS '로그인이력 - 온라인회원 로그인 시도 결과 (월별 RANGE 파티션)';
+COMMENT ON COLUMN digital.login_history.login_history_id IS '로그인이력ID';
+COMMENT ON COLUMN digital.login_history.account_id IS '회원ID';
+COMMENT ON COLUMN digital.login_history.logged_in_at IS '로그인일시';
+COMMENT ON COLUMN digital.login_history.login_method IS '로그인방법 (01 아이디·비밀번호, 02 간편비밀번호, 03 생체인증, 04 간편인증서, 05 체험 로그인)';
+COMMENT ON COLUMN digital.login_history.access_channel IS '접속채널 (01 PC웹, 02 모바일웹, 03 모바일앱)';
+COMMENT ON COLUMN digital.login_history.result_code IS '결과코드 (00 성공, 01 비밀번호 불일치, 02 계정 잠김)';
+COMMENT ON COLUMN digital.login_history.client_ip IS '클라이언트IP';
+
+-- 웹세션 : 고객·직원 로그인 세션. 쿠키의 토큰은 저장하지 않고 해시만 보관한다
+CREATE TABLE digital.web_session (
+    token_hash                   varchar(64) NOT NULL,
+    user_type                    varchar(2) NOT NULL,
+    account_id                   bigint,
+    user_id                      varchar(30),
+    created_at                   timestamptz NOT NULL DEFAULT now(),
+    last_seen_at                 timestamptz NOT NULL DEFAULT now(),
+    expires_at                   timestamptz NOT NULL,
+    client_ip                    inet,
+    CONSTRAINT pk_web_session PRIMARY KEY (token_hash),
+    CONSTRAINT ck_web_session_1 CHECK ((user_type = '01' AND account_id IS NOT NULL) OR (user_type = '02' AND user_id IS NOT NULL))
+);
+COMMENT ON TABLE digital.web_session IS '웹세션 - 고객·직원 로그인 세션. 쿠키의 토큰은 저장하지 않고 해시만 보관한다';
+COMMENT ON COLUMN digital.web_session.token_hash IS '토큰해시 (SHA-256)';
+COMMENT ON COLUMN digital.web_session.user_type IS '이용자구분 (01 고객, 02 직원)';
+COMMENT ON COLUMN digital.web_session.account_id IS '회원ID';
+COMMENT ON COLUMN digital.web_session.user_id IS '사용자ID';
+COMMENT ON COLUMN digital.web_session.created_at IS '생성일시';
+COMMENT ON COLUMN digital.web_session.last_seen_at IS '최종이용일시';
+COMMENT ON COLUMN digital.web_session.expires_at IS '만료일시';
+COMMENT ON COLUMN digital.web_session.client_ip IS '클라이언트IP';
+
+-- 본인인증이력 : 회원가입·청약·보험금청구 등에서 수행한 본인인증 결과
+CREATE TABLE digital.identity_verification (
+    verification_id              bigint NOT NULL GENERATED BY DEFAULT AS IDENTITY,
+    customer_id                  bigint NOT NULL,
+    purpose_code                 varchar(2) NOT NULL,
+    method_code                  varchar(2) NOT NULL,
+    result_code                  varchar(2) NOT NULL,
+    verified_at                  timestamptz NOT NULL,
+    CONSTRAINT pk_identity_verification PRIMARY KEY (verification_id)
+);
+COMMENT ON TABLE digital.identity_verification IS '본인인증이력 - 회원가입·청약·보험금청구 등에서 수행한 본인인증 결과';
+COMMENT ON COLUMN digital.identity_verification.verification_id IS '본인인증ID';
+COMMENT ON COLUMN digital.identity_verification.customer_id IS '고객ID';
+COMMENT ON COLUMN digital.identity_verification.purpose_code IS '인증목적 (01 회원가입, 02 보험청약, 03 보험금청구, 04 계약변경, 05 대출·해지)';
+COMMENT ON COLUMN digital.identity_verification.method_code IS '인증수단 (01 휴대폰, 02 공동인증서, 03 간편인증서)';
+COMMENT ON COLUMN digital.identity_verification.result_code IS '인증결과 (01 성공, 02 실패)';
+COMMENT ON COLUMN digital.identity_verification.verified_at IS '인증일시';
+
+-- 보험료설계 : 보험료 계산 결과. 저장하거나 청약으로 이어진 설계를 추적한다(최근 12개월 보관)
+CREATE TABLE digital.premium_quote (
+    quote_id                     bigint NOT NULL GENERATED BY DEFAULT AS IDENTITY,
+    customer_id                  bigint,
+    product_id                   integer NOT NULL,
+    product_version_id           integer NOT NULL,
+    quoted_at                    timestamptz NOT NULL,
+    access_channel               varchar(2) NOT NULL,
+    insured_birth_date           date NOT NULL,
+    gender                       char(1) NOT NULL,
+    smoker_yn                    char(1) NOT NULL,
+    insurance_term               smallint NOT NULL,
+    payment_term                 smallint NOT NULL,
+    payment_frequency            varchar(2) NOT NULL,
+    main_sum_assured             numeric(15,0) NOT NULL,
+    total_premium                numeric(15,0) NOT NULL,
+    quote_status                 varchar(2) NOT NULL,
+    application_id               bigint,
+    CONSTRAINT pk_premium_quote PRIMARY KEY (quote_id)
+);
+COMMENT ON TABLE digital.premium_quote IS '보험료설계 - 보험료 계산 결과. 저장하거나 청약으로 이어진 설계를 추적한다(최근 12개월 보관)';
+COMMENT ON COLUMN digital.premium_quote.quote_id IS '설계ID';
+COMMENT ON COLUMN digital.premium_quote.customer_id IS '고객ID (비회원 계산이면 NULL)';
+COMMENT ON COLUMN digital.premium_quote.product_id IS '상품ID';
+COMMENT ON COLUMN digital.premium_quote.product_version_id IS '상품버전ID';
+COMMENT ON COLUMN digital.premium_quote.quoted_at IS '설계일시';
+COMMENT ON COLUMN digital.premium_quote.access_channel IS '접속채널 (01 PC웹, 02 모바일웹, 03 모바일앱)';
+COMMENT ON COLUMN digital.premium_quote.insured_birth_date IS '피보험자생년월일';
+COMMENT ON COLUMN digital.premium_quote.gender IS '성별';
+COMMENT ON COLUMN digital.premium_quote.smoker_yn IS '흡연여부';
+COMMENT ON COLUMN digital.premium_quote.insurance_term IS '보험기간(년)';
+COMMENT ON COLUMN digital.premium_quote.payment_term IS '납입기간(년)';
+COMMENT ON COLUMN digital.premium_quote.payment_frequency IS '납입주기';
+COMMENT ON COLUMN digital.premium_quote.main_sum_assured IS '주계약가입금액';
+COMMENT ON COLUMN digital.premium_quote.total_premium IS '합계보험료';
+COMMENT ON COLUMN digital.premium_quote.quote_status IS '설계상태 (01 계산, 02 저장, 03 청약전환, 04 만료)';
+COMMENT ON COLUMN digital.premium_quote.application_id IS '전환청약ID';
+
+-- 보험료설계담보 : 설계에 담은 담보별 가입금액과 보험료
+CREATE TABLE digital.premium_quote_coverage (
+    quote_id                     bigint NOT NULL,
+    coverage_id                  integer NOT NULL,
+    sum_assured                  numeric(15,0) NOT NULL,
+    premium                      numeric(12,0) NOT NULL,
+    CONSTRAINT pk_premium_quote_coverage PRIMARY KEY (quote_id, coverage_id)
+);
+COMMENT ON TABLE digital.premium_quote_coverage IS '보험료설계담보 - 설계에 담은 담보별 가입금액과 보험료';
+COMMENT ON COLUMN digital.premium_quote_coverage.quote_id IS '설계ID';
+COMMENT ON COLUMN digital.premium_quote_coverage.coverage_id IS '담보ID';
+COMMENT ON COLUMN digital.premium_quote_coverage.sum_assured IS '가입금액';
+COMMENT ON COLUMN digital.premium_quote_coverage.premium IS '보험료';
+
+-- 온라인청약진행 : 온라인 청약서 작성 단계와 임시저장 내용. 제출·만료되면 입력값을 지운다
+CREATE TABLE digital.application_draft (
+    draft_id                     bigint NOT NULL GENERATED BY DEFAULT AS IDENTITY,
+    draft_key                    uuid NOT NULL DEFAULT gen_random_uuid(),
+    customer_id                  bigint NOT NULL,
+    product_id                   integer NOT NULL,
+    quote_id                     bigint,
+    application_id               bigint,
+    current_step                 smallint NOT NULL,
+    draft_status                 varchar(2) NOT NULL,
+    access_channel               varchar(2) NOT NULL,
+    form_data                    jsonb,
+    started_at                   timestamptz NOT NULL,
+    updated_at                   timestamptz NOT NULL,
+    expires_at                   timestamptz NOT NULL,
+    CONSTRAINT pk_application_draft PRIMARY KEY (draft_id)
+);
+COMMENT ON TABLE digital.application_draft IS '온라인청약진행 - 온라인 청약서 작성 단계와 임시저장 내용. 제출·만료되면 입력값을 지운다';
+COMMENT ON COLUMN digital.application_draft.draft_id IS '청약진행ID';
+COMMENT ON COLUMN digital.application_draft.draft_key IS '진행키 (주소에 쓰는 추측할 수 없는 값)';
+COMMENT ON COLUMN digital.application_draft.customer_id IS '고객ID';
+COMMENT ON COLUMN digital.application_draft.product_id IS '상품ID';
+COMMENT ON COLUMN digital.application_draft.quote_id IS '설계ID';
+COMMENT ON COLUMN digital.application_draft.application_id IS '청약ID';
+COMMENT ON COLUMN digital.application_draft.current_step IS '진행단계 (1 가입자정보, 2 계약전알릴의무, 3 약관·서명, 4 심사결과, 5 초회보험료, 6 가입완료)';
+COMMENT ON COLUMN digital.application_draft.draft_status IS '진행상태 (01 작성중, 02 제출완료, 03 중단)';
+COMMENT ON COLUMN digital.application_draft.access_channel IS '접속채널 (01 PC웹, 02 모바일웹, 03 모바일앱)';
+COMMENT ON COLUMN digital.application_draft.form_data IS '입력값 (건강정보가 들어 있어 제출·중단 시 NULL 로 비운다)';
+COMMENT ON COLUMN digital.application_draft.started_at IS '시작일시';
+COMMENT ON COLUMN digital.application_draft.updated_at IS '수정일시';
+COMMENT ON COLUMN digital.application_draft.expires_at IS '만료일시';
+
+-- 전자서명 : 온라인 청약·보전·청구 서류의 전자서명 기록
+CREATE TABLE digital.electronic_signature (
+    signature_id                 bigint NOT NULL GENERATED BY DEFAULT AS IDENTITY,
+    customer_id                  bigint NOT NULL,
+    document_type                varchar(2) NOT NULL,
+    target_type                  varchar(20) NOT NULL,
+    target_id                    bigint NOT NULL,
+    document_hash                varchar(64) NOT NULL,
+    signed_at                    timestamptz NOT NULL,
+    client_ip                    inet,
+    CONSTRAINT pk_electronic_signature PRIMARY KEY (signature_id)
+);
+COMMENT ON TABLE digital.electronic_signature IS '전자서명 - 온라인 청약·보전·청구 서류의 전자서명 기록';
+COMMENT ON COLUMN digital.electronic_signature.signature_id IS '전자서명ID';
+COMMENT ON COLUMN digital.electronic_signature.customer_id IS '서명고객ID';
+COMMENT ON COLUMN digital.electronic_signature.document_type IS '서명문서 (01 청약서, 02 계약전알릴의무 확인, 03 상품설명서 확인, 04 약관 수령, 05 보전신청서, 06 보험금청구서, 07 대출약정서, 08 해지신청서)';
+COMMENT ON COLUMN digital.electronic_signature.target_type IS '대상구분 (APPLICATION, POLICY, CLAIM, LOAN)';
+COMMENT ON COLUMN digital.electronic_signature.target_id IS '대상ID';
+COMMENT ON COLUMN digital.electronic_signature.document_hash IS '문서해시 (서명 당시 문서 내용의 SHA-256)';
+COMMENT ON COLUMN digital.electronic_signature.signed_at IS '서명일시';
+COMMENT ON COLUMN digital.electronic_signature.client_ip IS '클라이언트IP';
+
+-- 1:1문의 : 홈페이지·앱으로 접수한 고객 문의와 답변
+CREATE TABLE digital.inquiry (
+    inquiry_id                   bigint NOT NULL GENERATED BY DEFAULT AS IDENTITY,
+    customer_id                  bigint NOT NULL,
+    policy_id                    bigint,
+    inquiry_category             varchar(2) NOT NULL,
+    title                        varchar(100) NOT NULL,
+    content                      varchar(2000) NOT NULL,
+    inquiry_status               varchar(2) NOT NULL,
+    inquired_at                  timestamptz NOT NULL,
+    answer                       varchar(2000),
+    answered_by                  varchar(30),
+    answered_at                  timestamptz,
+    CONSTRAINT pk_inquiry PRIMARY KEY (inquiry_id)
+);
+COMMENT ON TABLE digital.inquiry IS '1:1문의 - 홈페이지·앱으로 접수한 고객 문의와 답변';
+COMMENT ON COLUMN digital.inquiry.inquiry_id IS '문의ID';
+COMMENT ON COLUMN digital.inquiry.customer_id IS '고객ID';
+COMMENT ON COLUMN digital.inquiry.policy_id IS '계약ID';
+COMMENT ON COLUMN digital.inquiry.inquiry_category IS '문의유형 (공통코드 CONTACT_CATEGORY)';
+COMMENT ON COLUMN digital.inquiry.title IS '제목';
+COMMENT ON COLUMN digital.inquiry.content IS '문의내용';
+COMMENT ON COLUMN digital.inquiry.inquiry_status IS '처리상태 (01 접수, 02 답변완료)';
+COMMENT ON COLUMN digital.inquiry.inquired_at IS '문의일시';
+COMMENT ON COLUMN digital.inquiry.answer IS '답변내용';
+COMMENT ON COLUMN digital.inquiry.answered_by IS '답변자ID';
+COMMENT ON COLUMN digital.inquiry.answered_at IS '답변일시';
+
+-- 알림 : 회원에게 보낸 업무 알림(최근 90일 보관)
+CREATE TABLE digital.notification (
+    notification_id              bigint NOT NULL GENERATED BY DEFAULT AS IDENTITY,
+    customer_id                  bigint NOT NULL,
+    notification_type            varchar(2) NOT NULL,
+    title                        varchar(100) NOT NULL,
+    body                         varchar(500) NOT NULL,
+    link_path                    varchar(200),
+    sent_at                      timestamptz NOT NULL,
+    read_at                      timestamptz,
+    CONSTRAINT pk_notification PRIMARY KEY (notification_id)
+);
+COMMENT ON TABLE digital.notification IS '알림 - 회원에게 보낸 업무 알림(최근 90일 보관)';
+COMMENT ON COLUMN digital.notification.notification_id IS '알림ID';
+COMMENT ON COLUMN digital.notification.customer_id IS '고객ID';
+COMMENT ON COLUMN digital.notification.notification_type IS '알림유형 (01 청약, 02 납입, 03 보험금, 04 계약관리, 05 문의답변)';
+COMMENT ON COLUMN digital.notification.title IS '제목';
+COMMENT ON COLUMN digital.notification.body IS '내용';
+COMMENT ON COLUMN digital.notification.link_path IS '연결화면';
+COMMENT ON COLUMN digital.notification.sent_at IS '발송일시';
+COMMENT ON COLUMN digital.notification.read_at IS '확인일시';
+
+-- 공지사항 : 홈페이지 공지
+CREATE TABLE digital.notice (
+    notice_id                    integer NOT NULL GENERATED BY DEFAULT AS IDENTITY,
+    notice_category              varchar(2) NOT NULL,
+    title                        varchar(200) NOT NULL,
+    content                      varchar(4000) NOT NULL,
+    published_date               date NOT NULL,
+    pinned_yn                    char(1) NOT NULL DEFAULT 'N',
+    use_yn                       char(1) NOT NULL DEFAULT 'Y',
+    CONSTRAINT pk_notice PRIMARY KEY (notice_id)
+);
+COMMENT ON TABLE digital.notice IS '공지사항 - 홈페이지 공지';
+COMMENT ON COLUMN digital.notice.notice_id IS '공지ID';
+COMMENT ON COLUMN digital.notice.notice_category IS '공지유형 (01 안내, 02 상품, 03 시스템, 04 소비자보호)';
+COMMENT ON COLUMN digital.notice.title IS '제목';
+COMMENT ON COLUMN digital.notice.content IS '내용';
+COMMENT ON COLUMN digital.notice.published_date IS '게시일';
+COMMENT ON COLUMN digital.notice.pinned_yn IS '상단고정여부';
+COMMENT ON COLUMN digital.notice.use_yn IS '게시여부';
+
+-- 자주묻는질문 : 고객센터 FAQ
+CREATE TABLE digital.faq (
+    faq_id                       integer NOT NULL GENERATED BY DEFAULT AS IDENTITY,
+    faq_category                 varchar(2) NOT NULL,
+    question                     varchar(200) NOT NULL,
+    answer                       varchar(2000) NOT NULL,
+    sort_order                   smallint NOT NULL,
+    use_yn                       char(1) NOT NULL DEFAULT 'Y',
+    CONSTRAINT pk_faq PRIMARY KEY (faq_id)
+);
+COMMENT ON TABLE digital.faq IS '자주묻는질문 - 고객센터 FAQ';
+COMMENT ON COLUMN digital.faq.faq_id IS 'FAQ ID';
+COMMENT ON COLUMN digital.faq.faq_category IS '문의유형 (공통코드 CONTACT_CATEGORY)';
+COMMENT ON COLUMN digital.faq.question IS '질문';
+COMMENT ON COLUMN digital.faq.answer IS '답변';
+COMMENT ON COLUMN digital.faq.sort_order IS '정렬순서';
+COMMENT ON COLUMN digital.faq.use_yn IS '게시여부';
+
+-- 온라인상품전시 : 온라인에서 가입할 수 있는 상품과 전시 문구
+CREATE TABLE digital.product_display (
+    product_id                   integer NOT NULL,
+    display_name                 varchar(50) NOT NULL,
+    headline                     varchar(100) NOT NULL,
+    summary                      varchar(300) NOT NULL,
+    key_points                   text[] NOT NULL,
+    sort_order                   smallint NOT NULL,
+    use_yn                       char(1) NOT NULL DEFAULT 'Y',
+    CONSTRAINT pk_product_display PRIMARY KEY (product_id)
+);
+COMMENT ON TABLE digital.product_display IS '온라인상품전시 - 온라인에서 가입할 수 있는 상품과 전시 문구';
+COMMENT ON COLUMN digital.product_display.product_id IS '상품ID';
+COMMENT ON COLUMN digital.product_display.display_name IS '전시명 ((무) 표기를 뺀 짧은 이름)';
+COMMENT ON COLUMN digital.product_display.headline IS '대표문구';
+COMMENT ON COLUMN digital.product_display.summary IS '요약설명';
+COMMENT ON COLUMN digital.product_display.key_points IS '핵심보장';
+COMMENT ON COLUMN digital.product_display.sort_order IS '정렬순서';
+COMMENT ON COLUMN digital.product_display.use_yn IS '전시여부';
 
 -- 완료: 스키마/테이블 생성

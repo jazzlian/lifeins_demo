@@ -1,0 +1,7 @@
+{% extends "layout.html" %}
+{% block body %}
+{% include "my/menu.html" %}
+<div class="page-head"><h1>어떤 보험으로 청구하나요?</h1></div>
+{% if policies.is_empty() %}<div class="empty"><p>청구할 수 있는 계약이 없습니다.</p><a class="btn" href="/products">보험상품 보기</a></div>{% else %}
+<ul class="linked">{% for p in policies %}<li><a href="/my/claims/new?policy={{ p.policy_id }}"><span><strong>{{ p.product_name }}</strong><br><span class="small muted">피보험자 {{ p.insured_name }}, 증권번호 {{ p.policy_no }}</span></span><span class="tag {{ p.tone() }}">{{ p.status_name }}</span></a></li>{% endfor %}</ul>{% endif %}
+{% endblock %}

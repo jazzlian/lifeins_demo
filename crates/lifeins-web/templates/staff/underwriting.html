@@ -1,0 +1,13 @@
+{% extends "staff/layout.html" %}
+{% block body %}
+<div class="page-head"><h1>인수심사</h1><p>자동심사에서 걸린 온라인 청약입니다. 오래 기다린 순서로 보여 줍니다.</p></div>
+{% if items.is_empty() %}<div class="empty"><p>심사할 청약이 없습니다.</p></div>{% else %}
+<div class="scroll"><table><thead><tr><th scope="col">청약번호</th><th scope="col">상품</th><th scope="col">피보험자</th><th scope="col">확인할 항목</th><th scope="col" class="num">주계약</th><th scope="col" class="num">보험료</th><th scope="col">접수</th></tr></thead>
+<tbody>{% for a in items %}<tr><th scope="row"><a href="/staff/underwriting/{{ a.application_id }}">{{ a.application_no }}</a></th><td>{{ a.product_name }}</td><td class="nowrap">{{ a.insured_name|masked }} (만 {{ a.age }}세)</td><td>{% if let Some(r) = a.reasons %}{{ r }}{% else %}{{ a.status_name }}{% endif %}</td><td class="num">{{ a.main_sum|amount }}</td><td class="num">{{ a.premium|won }}</td><td class="nowrap">{% if a.days == 0 %}오늘{% else %}{{ a.days }}일 전{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+{% let keep = "" %}{% include "staff/pager.html" %}{% endif %}
+<section class="gap"><h2>부활 신청</h2>
+{% if revivals.is_empty() %}<p class="muted">심사할 부활 신청이 없습니다.</p>{% else %}
+<div class="scroll"><table><thead><tr><th scope="col">증권번호</th><th scope="col">상품</th><th scope="col">계약자</th><th scope="col">실효일</th><th scope="col">다시 알린 내용</th><th scope="col" class="num">밀린 금액</th><th scope="col">결정</th></tr></thead>
+<tbody>{% for r in revivals %}<tr><th scope="row"><a href="/staff/policies/{{ r.policy_id }}">{{ r.policy_no }}</a></th><td>{{ r.product_name }}</td><td>{{ r.holder_name|masked }}</td><td>{{ r.lapse_date|date }}</td><td>{{ r.detail.as_deref().unwrap_or("서면 신청") }}</td><td class="num">{{ r.overdue|won }}</td>
+<td><form method="post" action="/staff/reinstatements/{{ r.reinstatement_id }}" class="inline"><button class="btn small" name="decision" value="approve">승인</button><button class="btn danger small" name="decision" value="decline" data-confirm="이 부활 신청을 거절할까요?">거절</button></form></td></tr>{% endfor %}</tbody></table></div>{% endif %}</section>
+{% endblock %}

@@ -1,0 +1,47 @@
+{% extends "layout.html" %}{% import "macros.html" as m %}
+{% block body %}
+<section class="hero">
+  <div>
+    <h1>가입하기 전에,<br>증권부터 보세요</h1>
+    <p class="lead">생년월일과 성별을 넣으면 실제로 낼 보험료로 증권을 미리 만들어 보여 드립니다. 로그인하지 않아도 됩니다.</p>
+    <form data-live-form="/" action="/" method="get">
+      <div class="form">
+        <div class="field"><label for="birth">생년월일</label><div class="value"><input type="date" id="birth" name="birth" value="{{ birth|iso }}" min="1920-01-01" max="{{ ui.today|iso }}" required></div></div>
+        <div class="field"><span class="name">성별</span><div class="value">{% call m::radios("gender", genders) %}{% endcall %}</div></div>
+        <div class="field"><label for="product">상품</label><div class="value">{% call m::select("product", picks) %}{% endcall %}</div></div>
+      </div>
+      <noscript><div class="actions"><button class="btn">증권 미리보기</button></div></noscript>
+    </form>
+    <div data-live="hero-cta">
+    {% if let Some(problem) = problem %}<p class="note warn">{{ problem }}</p>
+    {% else %}<div class="actions"><a class="btn" href="{{ design_link }}">이 조건으로 설계하기</a></div>{% endif %}
+    </div>
+  </div>
+  <div data-live="hero-paper" aria-live="polite">{% call m::paper(doc) %}{% endcall %}</div>
+</section>
+
+<section aria-label="바로 처리하기">
+  <ul class="tasks">
+    <li><a href="/my/claims/new"><strong>보험금 청구</strong><span>30만 원 이하 실손은 바로 심사</span></a></li>
+    <li><a href="/my/policies"><strong>보험료 납입</strong><span>밀린 보험료 확인하고 내기</span></a></li>
+    <li><a href="/my/policies"><strong>증명서 발급</strong><span>납입증명서, 가입확인서</span></a></li>
+    <li><a href="/my/applications"><strong>청약 이어 쓰기</strong><span>작성하던 청약서 다시 열기</span></a></li>
+  </ul>
+</section>
+
+<section>
+  <div class="section-head" data-live="price-head"><h2>{{ price_title }}</h2><a href="/products">상품 자세히 비교하기</a></div>
+  <div class="scroll" data-live="price-table">{% include "price_table.html" %}</div>
+</section>
+
+<section class="halves">
+  <div>
+    <div class="section-head"><h2>공지사항</h2><a href="/support#notices">모두 보기</a></div>
+    <ul class="linked">{% for n in notices %}<li><a href="/support/notices/{{ n.notice_id }}">{{ n.title }}<time>{{ n.published_date|date }}</time></a></li>{% endfor %}</ul>
+  </div>
+  <div>
+    <div class="section-head"><h2>자주 묻는 질문</h2><a href="/support">모두 보기</a></div>
+    <div class="faq">{% for q in faqs %}<details><summary>{{ q.question }}</summary><div>{{ q.answer }}</div></details>{% endfor %}</div>
+  </div>
+</section>
+{% endblock %}

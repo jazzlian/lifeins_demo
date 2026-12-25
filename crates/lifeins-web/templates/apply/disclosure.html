@@ -1,0 +1,28 @@
+{% extends "layout.html" %}{% import "macros.html" as m %}
+{% block body %}
+{% let step = 2 %}{% include "apply/steps.html" %}
+<div class="page-head"><h1>건강 상태를 알려 주세요</h1>
+<p>보험을 심사하는 데 꼭 필요한 질문입니다. 사실과 다르게 답하면 보험금을 받지 못하거나 계약이 해지될 수 있습니다. ‘예’라고 답해도 가입할 수 있는 경우가 많습니다.</p></div>
+{% if let Some(e) = error %}<p class="note bad" role="alert">{{ e }}</p>{% endif %}
+{% if let Some(r) = repriced %}<p class="note">{{ r }}</p>{% endif %}
+<div class="apply spaced">
+<form method="post" action="/apply/{{ key }}/disclosure">
+  <ol class="questions">
+  {% for a in questions %}<li>
+    <p class="question">{{ a.question.question_text }}</p>
+    {% if let Some(h) = a.question.help_text %}<p class="small muted">{{ h }}</p>{% endif %}
+    {% if a.question.is_measure() %}<div class="inline">
+      <span class="nowrap"><input class="share wide" type="number" step="0.1" name="height" value="{{ height }}" min="40" max="230" aria-label="키" required> cm</span>
+      <span class="nowrap"><input class="share wide" type="number" step="0.1" name="weight" value="{{ weight }}" min="2" max="250" aria-label="몸무게" required> kg</span></div>
+    {% else %}<div class="inline">
+      <label class="pick"><input type="radio" name="{{ a.question.question_code }}" value="N"{% if a.answer == "N" %} checked{% endif %} required> 아니요</label>
+      <label class="pick"><input type="radio" name="{{ a.question.question_code }}" value="Y"{% if a.answer == "Y" %} checked{% endif %}> 예</label></div>
+      <div data-when="{{ a.question.question_code }}=Y"><textarea name="{{ a.question.question_code }}_detail" maxlength="500" rows="2" placeholder="{{ a.question.detail_prompt.as_deref().unwrap_or("자세히 적어 주세요") }}" aria-label="자세한 내용">{{ a.detail }}</textarea></div>
+    {% endif %}
+  </li>{% endfor %}
+  </ol>
+  <div class="actions"><button class="btn">다음: 약관과 서명</button><a href="/apply/{{ key }}?step=1">이전 단계</a></div>
+</form>
+<aside>{% call m::paper(doc) %}{% endcall %}</aside>
+</div>
+{% endblock %}

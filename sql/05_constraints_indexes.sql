@@ -1,8 +1,8 @@
 -- ============================================================================
 --  lifeins : 생명보험사 업무 테스트용 데모 데이터베이스
 --  05. UNIQUE / FOREIGN KEY / 인덱스 (데이터 적재 후 실행)
---  (자동 생성: tools/gen_ddl.py — 수정은 tools/model.py 에서)
---  대상: PostgreSQL 16/17 (EPAS 호환)
+--  (자동 생성: lifeins gen ddl — 수정은 crates/lifeins-model 에서)
+--  대상: PostgreSQL 16 이상
 -- ============================================================================
 \set ON_ERROR_STOP on
 SET client_min_messages = warning;
@@ -18,6 +18,7 @@ ALTER TABLE product.product_version ADD CONSTRAINT uq_product_version_1 UNIQUE (
 ALTER TABLE product.coverage ADD CONSTRAINT uq_coverage_coverage_code UNIQUE (coverage_code);
 ALTER TABLE product.premium_rate ADD CONSTRAINT uq_premium_rate_1 UNIQUE (product_version_id, coverage_id, gender, entry_age, insurance_term, payment_term, smoker_class);
 ALTER TABLE product.underwriting_rule ADD CONSTRAINT uq_underwriting_rule_rule_code UNIQUE (rule_code);
+ALTER TABLE product.product_document ADD CONSTRAINT uq_product_document_1 UNIQUE (product_version_id, document_type);
 ALTER TABLE sales.organization ADD CONSTRAINT uq_organization_org_code UNIQUE (org_code);
 ALTER TABLE sales.agent ADD CONSTRAINT uq_agent_agent_code UNIQUE (agent_code);
 ALTER TABLE sales.sales_target ADD CONSTRAINT uq_sales_target_1 UNIQUE (org_id, target_month, target_type);
@@ -26,6 +27,8 @@ ALTER TABLE underwriting.underwriting_decision ADD CONSTRAINT uq_underwriting_de
 ALTER TABLE policy.policy ADD CONSTRAINT uq_policy_policy_no UNIQUE (policy_no);
 ALTER TABLE policy.policy ADD CONSTRAINT uq_policy_application_id UNIQUE (application_id);
 ALTER TABLE policy.policy_loan ADD CONSTRAINT uq_policy_loan_loan_no UNIQUE (loan_no);
+ALTER TABLE policy.certificate_issue ADD CONSTRAINT uq_certificate_issue_certificate_no UNIQUE (certificate_no);
+ALTER TABLE billing.payment_transaction ADD CONSTRAINT uq_payment_transaction_txn_no UNIQUE (txn_no);
 ALTER TABLE claim.claim ADD CONSTRAINT uq_claim_claim_no UNIQUE (claim_no);
 ALTER TABLE claim.claim_assessment ADD CONSTRAINT uq_claim_assessment_1 UNIQUE (claim_id, assessment_seq);
 ALTER TABLE commission.commission_rate ADD CONSTRAINT uq_commission_rate_1 UNIQUE (product_id, channel_type, commission_type, policy_year, effective_from);
@@ -33,11 +36,15 @@ ALTER TABLE reinsurance.reinsurer ADD CONSTRAINT uq_reinsurer_reinsurer_code UNI
 ALTER TABLE reinsurance.treaty ADD CONSTRAINT uq_treaty_treaty_code UNIQUE (treaty_code);
 ALTER TABLE accounting.ifrs17_contract_group ADD CONSTRAINT uq_ifrs17_contract_group_group_code UNIQUE (group_code);
 ALTER TABLE service.complaint ADD CONSTRAINT uq_complaint_complaint_no UNIQUE (complaint_no);
+ALTER TABLE digital.online_account ADD CONSTRAINT uq_online_account_customer_id UNIQUE (customer_id);
+ALTER TABLE digital.online_account ADD CONSTRAINT uq_online_account_login_id UNIQUE (login_id);
+ALTER TABLE digital.application_draft ADD CONSTRAINT uq_application_draft_draft_key UNIQUE (draft_key);
 
 -- ---- FOREIGN KEY 제약 ------------------------------------------------------
 -- 대량 이력(파티션) 테이블은 적재/파티션 관리 성능을 위해 FK 를 두지 않고 논리 참조만 유지합니다.
 ALTER TABLE common.code ADD CONSTRAINT fk_code_code_group_id FOREIGN KEY (code_group_id) REFERENCES common.code_group (code_group_id);
 ALTER TABLE common.app_user ADD CONSTRAINT fk_app_user_org_id FOREIGN KEY (org_id) REFERENCES sales.organization (org_id);
+ALTER TABLE common.user_credential ADD CONSTRAINT fk_user_credential_user_id FOREIGN KEY (user_id) REFERENCES common.app_user (user_id);
 ALTER TABLE customer.customer_address ADD CONSTRAINT fk_customer_address_customer_id FOREIGN KEY (customer_id) REFERENCES customer.customer (customer_id);
 ALTER TABLE customer.customer_address ADD CONSTRAINT fk_customer_address_region_code FOREIGN KEY (region_code) REFERENCES common.region (region_code);
 ALTER TABLE customer.customer_contact ADD CONSTRAINT fk_customer_contact_customer_id FOREIGN KEY (customer_id) REFERENCES customer.customer (customer_id);
@@ -53,6 +60,7 @@ ALTER TABLE product.premium_rate ADD CONSTRAINT fk_premium_rate_coverage_id FORE
 ALTER TABLE product.underwriting_rule ADD CONSTRAINT fk_underwriting_rule_product_id FOREIGN KEY (product_id) REFERENCES product.product (product_id);
 ALTER TABLE product.underwriting_rule ADD CONSTRAINT fk_underwriting_rule_coverage_id FOREIGN KEY (coverage_id) REFERENCES product.coverage (coverage_id);
 ALTER TABLE product.reserve_factor ADD CONSTRAINT fk_reserve_factor_product_version_id FOREIGN KEY (product_version_id) REFERENCES product.product_version (product_version_id);
+ALTER TABLE product.product_document ADD CONSTRAINT fk_product_document_product_version_id FOREIGN KEY (product_version_id) REFERENCES product.product_version (product_version_id);
 ALTER TABLE sales.organization ADD CONSTRAINT fk_organization_parent_org_id FOREIGN KEY (parent_org_id) REFERENCES sales.organization (org_id);
 ALTER TABLE sales.organization ADD CONSTRAINT fk_organization_region_code FOREIGN KEY (region_code) REFERENCES common.region (region_code);
 ALTER TABLE sales.agent ADD CONSTRAINT fk_agent_org_id FOREIGN KEY (org_id) REFERENCES sales.organization (org_id);
@@ -76,6 +84,8 @@ ALTER TABLE underwriting.medical_exam ADD CONSTRAINT fk_medical_exam_insured_cus
 ALTER TABLE underwriting.underwriting_decision ADD CONSTRAINT fk_underwriting_decision_application_id FOREIGN KEY (application_id) REFERENCES underwriting.application (application_id);
 ALTER TABLE underwriting.underwriting_decision ADD CONSTRAINT fk_underwriting_decision_underwriter_user_id FOREIGN KEY (underwriter_user_id) REFERENCES common.app_user (user_id);
 ALTER TABLE underwriting.underwriting_decision ADD CONSTRAINT fk_underwriting_decision_exclusion_coverage_id FOREIGN KEY (exclusion_coverage_id) REFERENCES product.coverage (coverage_id);
+ALTER TABLE underwriting.application_party ADD CONSTRAINT fk_application_party_application_id FOREIGN KEY (application_id) REFERENCES underwriting.application (application_id);
+ALTER TABLE underwriting.application_party ADD CONSTRAINT fk_application_party_customer_id FOREIGN KEY (customer_id) REFERENCES customer.customer (customer_id);
 ALTER TABLE policy.policy ADD CONSTRAINT fk_policy_application_id FOREIGN KEY (application_id) REFERENCES underwriting.application (application_id);
 ALTER TABLE policy.policy ADD CONSTRAINT fk_policy_product_id FOREIGN KEY (product_id) REFERENCES product.product (product_id);
 ALTER TABLE policy.policy ADD CONSTRAINT fk_policy_product_version_id FOREIGN KEY (product_version_id) REFERENCES product.product_version (product_version_id);
@@ -91,10 +101,15 @@ ALTER TABLE policy.policy_coverage ADD CONSTRAINT fk_policy_coverage_coverage_id
 ALTER TABLE policy.policy_loan ADD CONSTRAINT fk_policy_loan_policy_id FOREIGN KEY (policy_id) REFERENCES policy.policy (policy_id);
 ALTER TABLE policy.surrender ADD CONSTRAINT fk_surrender_policy_id FOREIGN KEY (policy_id) REFERENCES policy.policy (policy_id);
 ALTER TABLE policy.reinstatement ADD CONSTRAINT fk_reinstatement_policy_id FOREIGN KEY (policy_id) REFERENCES policy.policy (policy_id);
+ALTER TABLE policy.certificate_issue ADD CONSTRAINT fk_certificate_issue_policy_id FOREIGN KEY (policy_id) REFERENCES policy.policy (policy_id);
+ALTER TABLE policy.certificate_issue ADD CONSTRAINT fk_certificate_issue_customer_id FOREIGN KEY (customer_id) REFERENCES customer.customer (customer_id);
 ALTER TABLE billing.payment_account ADD CONSTRAINT fk_payment_account_policy_id FOREIGN KEY (policy_id) REFERENCES policy.policy (policy_id);
 ALTER TABLE billing.payment_account ADD CONSTRAINT fk_payment_account_customer_id FOREIGN KEY (customer_id) REFERENCES customer.customer (customer_id);
 ALTER TABLE billing.premium_refund ADD CONSTRAINT fk_premium_refund_policy_id FOREIGN KEY (policy_id) REFERENCES policy.policy (policy_id);
 ALTER TABLE billing.lapse_notice ADD CONSTRAINT fk_lapse_notice_policy_id FOREIGN KEY (policy_id) REFERENCES policy.policy (policy_id);
+ALTER TABLE billing.payment_transaction ADD CONSTRAINT fk_payment_transaction_customer_id FOREIGN KEY (customer_id) REFERENCES customer.customer (customer_id);
+ALTER TABLE billing.payment_transaction ADD CONSTRAINT fk_payment_transaction_policy_id FOREIGN KEY (policy_id) REFERENCES policy.policy (policy_id);
+ALTER TABLE billing.payment_transaction ADD CONSTRAINT fk_payment_transaction_application_id FOREIGN KEY (application_id) REFERENCES underwriting.application (application_id);
 ALTER TABLE claim.claim ADD CONSTRAINT fk_claim_policy_id FOREIGN KEY (policy_id) REFERENCES policy.policy (policy_id);
 ALTER TABLE claim.claim ADD CONSTRAINT fk_claim_insured_customer_id FOREIGN KEY (insured_customer_id) REFERENCES customer.customer (customer_id);
 ALTER TABLE claim.claim ADD CONSTRAINT fk_claim_claimant_customer_id FOREIGN KEY (claimant_customer_id) REFERENCES customer.customer (customer_id);
@@ -118,9 +133,30 @@ ALTER TABLE service.complaint ADD CONSTRAINT fk_complaint_customer_id FOREIGN KE
 ALTER TABLE service.complaint ADD CONSTRAINT fk_complaint_policy_id FOREIGN KEY (policy_id) REFERENCES policy.policy (policy_id);
 ALTER TABLE service.complaint ADD CONSTRAINT fk_complaint_claim_id FOREIGN KEY (claim_id) REFERENCES claim.claim (claim_id);
 ALTER TABLE service.complaint ADD CONSTRAINT fk_complaint_handler_user_id FOREIGN KEY (handler_user_id) REFERENCES common.app_user (user_id);
+ALTER TABLE digital.online_account ADD CONSTRAINT fk_online_account_customer_id FOREIGN KEY (customer_id) REFERENCES customer.customer (customer_id);
+ALTER TABLE digital.web_session ADD CONSTRAINT fk_web_session_account_id FOREIGN KEY (account_id) REFERENCES digital.online_account (account_id);
+ALTER TABLE digital.web_session ADD CONSTRAINT fk_web_session_user_id FOREIGN KEY (user_id) REFERENCES common.app_user (user_id);
+ALTER TABLE digital.identity_verification ADD CONSTRAINT fk_identity_verification_customer_id FOREIGN KEY (customer_id) REFERENCES customer.customer (customer_id);
+ALTER TABLE digital.premium_quote ADD CONSTRAINT fk_premium_quote_customer_id FOREIGN KEY (customer_id) REFERENCES customer.customer (customer_id);
+ALTER TABLE digital.premium_quote ADD CONSTRAINT fk_premium_quote_product_id FOREIGN KEY (product_id) REFERENCES product.product (product_id);
+ALTER TABLE digital.premium_quote ADD CONSTRAINT fk_premium_quote_product_version_id FOREIGN KEY (product_version_id) REFERENCES product.product_version (product_version_id);
+ALTER TABLE digital.premium_quote ADD CONSTRAINT fk_premium_quote_application_id FOREIGN KEY (application_id) REFERENCES underwriting.application (application_id);
+ALTER TABLE digital.premium_quote_coverage ADD CONSTRAINT fk_premium_quote_coverage_quote_id FOREIGN KEY (quote_id) REFERENCES digital.premium_quote (quote_id);
+ALTER TABLE digital.premium_quote_coverage ADD CONSTRAINT fk_premium_quote_coverage_coverage_id FOREIGN KEY (coverage_id) REFERENCES product.coverage (coverage_id);
+ALTER TABLE digital.application_draft ADD CONSTRAINT fk_application_draft_customer_id FOREIGN KEY (customer_id) REFERENCES customer.customer (customer_id);
+ALTER TABLE digital.application_draft ADD CONSTRAINT fk_application_draft_product_id FOREIGN KEY (product_id) REFERENCES product.product (product_id);
+ALTER TABLE digital.application_draft ADD CONSTRAINT fk_application_draft_quote_id FOREIGN KEY (quote_id) REFERENCES digital.premium_quote (quote_id);
+ALTER TABLE digital.application_draft ADD CONSTRAINT fk_application_draft_application_id FOREIGN KEY (application_id) REFERENCES underwriting.application (application_id);
+ALTER TABLE digital.electronic_signature ADD CONSTRAINT fk_electronic_signature_customer_id FOREIGN KEY (customer_id) REFERENCES customer.customer (customer_id);
+ALTER TABLE digital.inquiry ADD CONSTRAINT fk_inquiry_customer_id FOREIGN KEY (customer_id) REFERENCES customer.customer (customer_id);
+ALTER TABLE digital.inquiry ADD CONSTRAINT fk_inquiry_policy_id FOREIGN KEY (policy_id) REFERENCES policy.policy (policy_id);
+ALTER TABLE digital.inquiry ADD CONSTRAINT fk_inquiry_answered_by FOREIGN KEY (answered_by) REFERENCES common.app_user (user_id);
+ALTER TABLE digital.notification ADD CONSTRAINT fk_notification_customer_id FOREIGN KEY (customer_id) REFERENCES customer.customer (customer_id);
+ALTER TABLE digital.product_display ADD CONSTRAINT fk_product_display_product_id FOREIGN KEY (product_id) REFERENCES product.product (product_id);
 
 -- ---- 인덱스 ---------------------------------------------------------------------
 CREATE INDEX IF NOT EXISTS ix_batch_job_log_job_name_business_date ON common.batch_job_log (job_name, business_date);
+CREATE UNIQUE INDEX IF NOT EXISTS ix_business_day_day_status ON common.business_day (day_status) WHERE day_status = '01';
 CREATE INDEX IF NOT EXISTS ix_customer_customer_name ON customer.customer (customer_name);
 CREATE INDEX IF NOT EXISTS ix_customer_birth_date ON customer.customer (birth_date);
 CREATE INDEX IF NOT EXISTS ix_customer_resident_no_hash ON customer.customer (resident_no_hash);
@@ -143,6 +179,7 @@ CREATE INDEX IF NOT EXISTS ix_application_application_status ON underwriting.app
 CREATE INDEX IF NOT EXISTS ix_application_coverage_application_id ON underwriting.application_coverage (application_id);
 CREATE INDEX IF NOT EXISTS ix_health_disclosure_application_id ON underwriting.health_disclosure (application_id);
 CREATE INDEX IF NOT EXISTS ix_medical_exam_application_id ON underwriting.medical_exam (application_id);
+CREATE INDEX IF NOT EXISTS ix_application_party_application_id ON underwriting.application_party (application_id);
 CREATE INDEX IF NOT EXISTS ix_policy_policyholder_customer_id ON policy.policy (policyholder_customer_id);
 CREATE INDEX IF NOT EXISTS ix_policy_insured_customer_id ON policy.policy (insured_customer_id);
 CREATE INDEX IF NOT EXISTS ix_policy_agent_id ON policy.policy (agent_id);
@@ -163,6 +200,8 @@ CREATE INDEX IF NOT EXISTS ix_policy_loan_transaction_loan_id_txn_at ON policy.p
 CREATE INDEX IF NOT EXISTS ix_surrender_policy_id ON policy.surrender (policy_id);
 CREATE INDEX IF NOT EXISTS ix_surrender_surrender_date ON policy.surrender (surrender_date);
 CREATE INDEX IF NOT EXISTS ix_reinstatement_policy_id ON policy.reinstatement (policy_id);
+CREATE INDEX IF NOT EXISTS ix_certificate_issue_policy_id ON policy.certificate_issue (policy_id);
+CREATE INDEX IF NOT EXISTS ix_certificate_issue_customer_id ON policy.certificate_issue (customer_id);
 CREATE INDEX IF NOT EXISTS ix_payment_account_policy_id ON billing.payment_account (policy_id);
 CREATE INDEX IF NOT EXISTS ix_payment_account_customer_id ON billing.payment_account (customer_id);
 CREATE INDEX IF NOT EXISTS ix_premium_payment_policy_id_due_date ON billing.premium_payment (policy_id, due_date);
@@ -170,6 +209,9 @@ CREATE INDEX IF NOT EXISTS ix_premium_payment_paid_at ON billing.premium_payment
 CREATE INDEX IF NOT EXISTS ix_premium_payment_payment_status_due_date ON billing.premium_payment (payment_status, due_date) WHERE payment_status = '02';
 CREATE INDEX IF NOT EXISTS ix_premium_refund_policy_id ON billing.premium_refund (policy_id);
 CREATE INDEX IF NOT EXISTS ix_lapse_notice_policy_id_notice_date ON billing.lapse_notice (policy_id, notice_date);
+CREATE INDEX IF NOT EXISTS ix_payment_transaction_customer_id_requested_at ON billing.payment_transaction (customer_id, requested_at);
+CREATE INDEX IF NOT EXISTS ix_payment_transaction_policy_id ON billing.payment_transaction (policy_id);
+CREATE INDEX IF NOT EXISTS ix_payment_transaction_application_id ON billing.payment_transaction (application_id);
 CREATE INDEX IF NOT EXISTS ix_claim_policy_id ON claim.claim (policy_id);
 CREATE INDEX IF NOT EXISTS ix_claim_insured_customer_id ON claim.claim (insured_customer_id);
 CREATE INDEX IF NOT EXISTS ix_claim_receipt_date ON claim.claim (receipt_date);
@@ -201,6 +243,21 @@ CREATE INDEX IF NOT EXISTS ix_audit_log_target_table_logged_at ON audit.audit_lo
 CREATE INDEX IF NOT EXISTS ix_audit_log_customer_id ON audit.audit_log (customer_id) WHERE customer_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS ix_personal_data_access_log_customer_id_accessed_at ON audit.personal_data_access_log (customer_id, accessed_at);
 CREATE INDEX IF NOT EXISTS ix_personal_data_access_log_user_id_accessed_at ON audit.personal_data_access_log (user_id, accessed_at);
+CREATE INDEX IF NOT EXISTS ix_login_history_account_id_logged_in_at ON digital.login_history (account_id, logged_in_at);
+CREATE INDEX IF NOT EXISTS ix_web_session_account_id ON digital.web_session (account_id);
+CREATE INDEX IF NOT EXISTS ix_web_session_expires_at ON digital.web_session (expires_at);
+CREATE INDEX IF NOT EXISTS ix_identity_verification_customer_id_verified_at ON digital.identity_verification (customer_id, verified_at);
+CREATE INDEX IF NOT EXISTS ix_premium_quote_customer_id_quoted_at ON digital.premium_quote (customer_id, quoted_at);
+CREATE INDEX IF NOT EXISTS ix_premium_quote_quoted_at ON digital.premium_quote (quoted_at);
+CREATE INDEX IF NOT EXISTS ix_premium_quote_application_id ON digital.premium_quote (application_id) WHERE application_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS ix_application_draft_customer_id_draft_status ON digital.application_draft (customer_id, draft_status);
+CREATE INDEX IF NOT EXISTS ix_application_draft_application_id ON digital.application_draft (application_id) WHERE application_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS ix_application_draft_started_at ON digital.application_draft (started_at);
+CREATE INDEX IF NOT EXISTS ix_electronic_signature_target_type_target_id ON digital.electronic_signature (target_type, target_id);
+CREATE INDEX IF NOT EXISTS ix_electronic_signature_customer_id ON digital.electronic_signature (customer_id);
+CREATE INDEX IF NOT EXISTS ix_inquiry_customer_id_inquired_at ON digital.inquiry (customer_id, inquired_at);
+CREATE INDEX IF NOT EXISTS ix_inquiry_inquired_at ON digital.inquiry (inquired_at) WHERE inquiry_status = '01';
+CREATE INDEX IF NOT EXISTS ix_notification_customer_id_sent_at ON digital.notification (customer_id, sent_at);
 
 -- ---- 통계 갱신 ----------------------------------------------------------------
 ANALYZE common.code_group;
@@ -208,6 +265,9 @@ ANALYZE common.code;
 ANALYZE common.region;
 ANALYZE common.app_user;
 ANALYZE common.batch_job_log;
+ANALYZE common.user_credential;
+ANALYZE common.business_day;
+ANALYZE common.business_parameter;
 ANALYZE customer.customer;
 ANALYZE customer.customer_address;
 ANALYZE customer.customer_contact;
@@ -223,6 +283,7 @@ ANALYZE product.premium_rate;
 ANALYZE product.risk_rate_table;
 ANALYZE product.underwriting_rule;
 ANALYZE product.reserve_factor;
+ANALYZE product.product_document;
 ANALYZE sales.organization;
 ANALYZE sales.agent;
 ANALYZE sales.agent_assignment_history;
@@ -232,6 +293,8 @@ ANALYZE underwriting.application_coverage;
 ANALYZE underwriting.health_disclosure;
 ANALYZE underwriting.medical_exam;
 ANALYZE underwriting.underwriting_decision;
+ANALYZE underwriting.application_party;
+ANALYZE underwriting.disclosure_question;
 ANALYZE policy.policy;
 ANALYZE policy.policy_party;
 ANALYZE policy.policy_coverage;
@@ -241,10 +304,12 @@ ANALYZE policy.policy_loan;
 ANALYZE policy.policy_loan_transaction;
 ANALYZE policy.surrender;
 ANALYZE policy.reinstatement;
+ANALYZE policy.certificate_issue;
 ANALYZE billing.payment_account;
 ANALYZE billing.premium_payment;
 ANALYZE billing.premium_refund;
 ANALYZE billing.lapse_notice;
+ANALYZE billing.payment_transaction;
 ANALYZE claim.claim;
 ANALYZE claim.claim_coverage;
 ANALYZE claim.claim_document;
@@ -265,3 +330,16 @@ ANALYZE service.contact_history;
 ANALYZE service.complaint;
 ANALYZE audit.audit_log;
 ANALYZE audit.personal_data_access_log;
+ANALYZE digital.online_account;
+ANALYZE digital.login_history;
+ANALYZE digital.web_session;
+ANALYZE digital.identity_verification;
+ANALYZE digital.premium_quote;
+ANALYZE digital.premium_quote_coverage;
+ANALYZE digital.application_draft;
+ANALYZE digital.electronic_signature;
+ANALYZE digital.inquiry;
+ANALYZE digital.notification;
+ANALYZE digital.notice;
+ANALYZE digital.faq;
+ANALYZE digital.product_display;

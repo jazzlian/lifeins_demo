@@ -1,0 +1,8 @@
+{% extends "layout.html" %}
+{% block body %}
+{% include "my/menu.html" %}
+<div class="section-head"><h1>1:1 문의</h1><a class="btn small" href="/my/inquiries/new">문의하기</a></div>
+{% if items.is_empty() %}<div class="empty"><p>남긴 문의가 없습니다.</p><a href="/support">자주 묻는 질문 먼저 보기</a></div>{% else %}
+<div class="scroll"><table class="fold"><thead><tr><th scope="col">제목</th><th scope="col">종류</th><th scope="col">문의한 때</th><th scope="col">상태</th></tr></thead>
+<tbody>{% for q in items %}<tr><th scope="row"><a href="/my/inquiries/{{ q.inquiry_id }}">{{ q.title }}</a></th><td data-label="종류">{{ q.category_name }}</td><td data-label="문의한 때">{{ q.inquired_at|time }}</td><td data-label="상태"><span class="tag {% if q.answered %}good{% else %}warn{% endif %}">{% if q.answered %}답변 완료{% else %}답변 대기{% endif %}</span></td></tr>{% endfor %}</tbody></table></div>{% endif %}
+{% endblock %}

@@ -1,0 +1,17 @@
+{% extends "staff/layout.html" %}
+{% block body %}
+<p class="crumb"><a href="/staff/customers/{{ policy.holder_id }}">{{ policy.holder_name }}</a></p>
+<div class="page-head"><h1>{{ policy.product_name }}</h1><p>증권번호 {{ policy.policy_no }} <span class="tag {{ policy.tone() }}">{{ policy.status_name }}</span></p></div>
+<dl class="facts">
+  <div><dt>계약자</dt><dd>{{ policy.holder_name }}</dd></div><div><dt>피보험자</dt><dd>{{ policy.insured_name }}, {{ policy.insured_birth|date }}생</dd></div>
+  <div><dt>계약일</dt><dd>{{ policy.contract_date|date }}</dd></div><div><dt>만기일</dt><dd>{{ policy.maturity_date|date_opt }}</dd></div>
+  <div><dt>보험료</dt><dd>{{ policy.frequency_text() }} {{ policy.premium|won }}</dd></div><div><dt>낸 보험료</dt><dd>{{ policy.paid_installments }}회, {{ policy.accumulated|won }}</dd></div>
+  <div><dt>미납</dt><dd>{% if policy.unpaid_count > 0 %}<span class="tag warn">{{ policy.unpaid_count }}회 {{ policy.unpaid_amount|won }}</span>{% else %}없음{% endif %}</dd></div><div><dt>해약환급금</dt><dd>{{ policy.cash_value|won }}</dd></div>
+  <div><dt>약관대출</dt><dd>{{ policy.loan_balance|won }}</dd></div><div><dt>모집</dt><dd>{{ policy.channel_name }}, {{ policy.agent_name }}</dd></div>
+</dl>
+<section class="gap"><h2>담보</h2><table><thead><tr><th scope="col">담보</th><th scope="col">상태</th><th scope="col" class="num">가입금액</th><th scope="col" class="num">보험료</th></tr></thead><tbody>{% for c in coverages %}<tr{% if !c.is_active() %} class="off"{% endif %}><th scope="row">{{ c.coverage_name }}{% if c.excluded %} <span class="muted small">부담보</span>{% endif %}</th><td>{{ c.status_name }}</td><td class="num">{{ c.sum_text() }}</td><td class="num">{{ c.premium|won }}</td></tr>{% endfor %}</tbody></table></section>
+<section class="halves gap"><div><h2 class="mb">관계자</h2><table><thead><tr><th scope="col">역할</th><th scope="col">이름</th><th scope="col">관계</th><th scope="col" class="num">비율</th></tr></thead><tbody>{% for p in parties %}<tr><th scope="row">{{ p.role_name }}</th><td>{{ p.name|masked }}</td><td>{{ p.relation_name }}</td><td class="num">{% if let Some(s) = p.share %}{{ s }}%{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+<div><h2 class="mb">지난 일</h2><ul class="log">{% for h in history %}<li><strong>{{ h.title }}</strong> {{ h.detail }}<br><span class="small muted">{{ h.at|time }}</span></li>{% endfor %}</ul></div></section>
+<section class="gap"><h2>수납</h2><div class="scroll"><table><thead><tr><th scope="col">회차</th><th scope="col">납입기일</th><th scope="col">낸 날</th><th scope="col">방법</th><th scope="col">상태</th><th scope="col" class="num">금액</th></tr></thead><tbody>{% for p in payments %}<tr><th scope="row">{{ p.installment_no }}회</th><td>{{ p.due_date|date }}</td><td>{{ p.paid_at|time_opt }}</td><td>{{ p.method_name }}</td><td><span class="tag {% if p.status == "02" %}warn{% else if p.status == "01" %}good{% else %}off{% endif %}">{{ p.status_name }}</span></td><td class="num">{{ p.amount|won }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% if !loans.is_empty() %}<section class="gap"><h2>약관대출</h2><table><thead><tr><th scope="col">대출번호</th><th scope="col">대출일</th><th scope="col">상태</th><th scope="col" class="num">남은 원금</th><th scope="col" class="num">이자</th></tr></thead><tbody>{% for l in loans %}<tr><th scope="row">{{ l.loan_no }}</th><td>{{ l.loan_date|date }}</td><td>{{ l.status_name }}</td><td class="num">{{ l.balance|won }}</td><td class="num">{{ l.interest|won }}</td></tr>{% endfor %}</tbody></table></section>{% endif %}
+{% endblock %}

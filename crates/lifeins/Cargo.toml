@@ -1,0 +1,19 @@
+[package]
+name = "lifeins"
+description = "클라우드브로생명 데모 — 데이터 구축과 인터넷 생명보험 사이트"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+lifeins-model.workspace = true
+lifeins-build.workspace = true
+lifeins-web.workspace = true
+anyhow.workspace = true
+tokio-postgres.workspace = true
+clap.workspace = true
+dotenvy = "0.15"
+tokio.workspace = true
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "ansi", "chrono", "tracing-log"] }

@@ -1,0 +1,9 @@
+{% extends "staff/layout.html" %}{% import "macros.html" as m %}
+{% block body %}
+<div class="page-head"><h1>영업일 마감</h1><p>하루 업무를 닫고 다음 영업일을 엽니다. 납입기일이 된 보험료를 청구해 출금하고, 두 달 밀린 계약은 효력을 멈추고, 지급하기로 한 보험금을 보냅니다. 주말은 건너뜁니다.</p></div>
+<form method="post" action="/staff/operations" class="panel close-day"><p>지금 영업일 <strong class="big">{{ ui.today|date_ko }}</strong></p>
+<div class="inline"><label for="days">마감할 기간</label>{% call m::select("days", choices) %}{% endcall %}<button class="btn" data-confirm="고른 기간을 마감할까요? 마감한 날은 다시 열 수 없습니다.">마감하기</button></div>
+<p class="small muted">한 달을 마감하는 데 작은 데이터(SF 0.1)는 20초쯤, 큰 데이터(SF 1)는 몇 분 걸립니다.</p></form>
+<section class="gap"><h2>마감 결과</h2>{% if days.is_empty() %}<p class="muted">아직 마감한 기록이 없습니다.</p>{% endif %}
+{% for d in days %}<details{% if loop.first %} open{% endif %}><summary>{{ d.date|date_ko }} <span class="muted small">{{ d.jobs.len() }}단계, {{ d.duration() }}</span></summary><div class="wide"><table><thead><tr><th scope="col">단계</th><th scope="col">결과</th><th scope="col" class="num">처리 건수</th></tr></thead><tbody>{% for r in d.rows() %}<tr><th scope="row">{{ r.0 }}</th><td>{{ r.2 }}</td><td class="num">{{ r.1 }}</td></tr>{% endfor %}</tbody></table></div></details>{% endfor %}</section>
+{% endblock %}

@@ -1,0 +1,8 @@
+{% extends "layout.html" %}
+{% block body %}
+{% include "my/menu.html" %}
+<div class="page-head"><h1>내 계약</h1></div>
+{% if live.is_empty() %}<div class="empty"><p>유지 중인 계약이 없습니다.</p><a class="btn" href="/products">보험상품 보기</a></div>
+{% else %}{% let rows = live %}{% include "my/policy_table.html" %}{% endif %}
+{% if !ended.is_empty() %}<section class="gap"><div class="section-head"><h2>끝난 계약</h2></div>{% let rows = ended %}{% include "my/policy_table.html" %}</section>{% endif %}
+{% endblock %}

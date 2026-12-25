@@ -1,0 +1,32 @@
+{% extends "layout.html" %}{% import "macros.html" as m %}
+{% block body %}
+<p class="crumb"><a href="/my/policies/{{ policy.policy_id }}/certificates">증명서 발급</a></p>
+<div class="actions no-print first-actions"><button class="btn" type="button" data-print>인쇄하거나 PDF로 저장</button></div>
+<div class="narrow spaced">
+{% if let Some(doc) = doc %}{% call m::paper(doc) %}{% endcall %}{% else %}
+<article class="policy-paper">
+  <header class="paper-head"><h1 class="paper-title tight">{{ certificate.type_name }}</h1><p>발급번호 {{ certificate.certificate_no }}</p></header>
+  <dl class="paper-rows">
+    <div><dt>계약자</dt><dd>{{ policy.holder_name }}</dd></div>
+    <div><dt>피보험자</dt><dd>{{ policy.insured_name }}, {{ policy.insured_birth|date_ko }}생</dd></div>
+    <div><dt>보험상품</dt><dd>{{ policy.product_name }}</dd></div>
+    <div><dt>증권번호</dt><dd>{{ policy.policy_no }}</dd></div>
+    <div><dt>계약일</dt><dd>{{ policy.contract_date|date_ko }}</dd></div>
+    <div><dt>계약 상태</dt><dd>{{ policy.status_name }}</dd></div>
+  </dl>
+  {% if certificate.certificate_type == "02" %}
+  <table class="paper-lines"><tbody>{% for p in payments %}<tr><th scope="row">{{ p.month }}월 ({{ p.count }}회)</th><td class="num">{{ p.amount|won }}</td></tr>{% endfor %}</tbody></table>
+  <p class="paper-total"><span>{% if let Some(y) = certificate.target_year %}{{ y }}년{% endif %} 납입 합계</span><strong>{{ paid|won }}</strong></p>
+  {% if payments.is_empty() %}<p class="small muted">이 해에 낸 보험료가 없습니다.</p>{% endif %}
+  {% else if certificate.certificate_type == "04" %}
+  <p class="paper-total"><span>{{ ui.today|date_ko }} 해약환급금</span><strong>{{ policy.cash_value|won }}</strong></p>
+  {% if policy.loan_balance > 0 %}<p class="small muted">약관대출 {{ policy.loan_balance|won }}이 있어 실제로 받는 금액은 이보다 적습니다.</p>{% endif %}
+  {% else %}
+  <table class="paper-lines"><tbody>{% for c in coverages %}{% if c.is_active() %}<tr><th scope="row">{{ c.coverage_name }}</th><td class="num">{{ c.sum_text() }}</td></tr>{% endif %}{% endfor %}</tbody></table>
+  {% endif %}
+  <footer class="paper-foot"><div><p>위 내용이 사실임을 증명합니다.</p><p>{{ certificate.issued_at|time }}</p><p class="company">클라우드브로생명보험</p></div>
+  <div class="seal" role="img" aria-label="클라우드브로생명보험 대표의 직인"><span>클라우드<br>브로생명<br>보험회사<br>대표의인</span></div></footer>
+</article>{% endif %}
+<p class="small muted spaced">체험용 증명서입니다. 가상의 회사가 만든 연습 문서이므로 실제로 제출할 수 없습니다.</p>
+</div>
+{% endblock %}

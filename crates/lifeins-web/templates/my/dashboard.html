@@ -1,0 +1,32 @@
+{% extends "layout.html" %}
+{% block body %}
+{% include "my/menu.html" %}
+<div class="page-head"><h1>{{ name }}님의 보험</h1></div>
+{% if !todos.is_empty() %}<ul class="todo" aria-label="해야 할 일">{% for t in todos %}<li><span>{{ t.text }}</span><a href="{{ t.link }}">{{ t.action }}</a></li>{% endfor %}</ul>{% endif %}
+<section class="first">
+  <dl class="figures">
+    <div><dt>유지 중인 계약</dt><dd>{{ active }}건</dd></div>
+    <div><dt>한 달 보험료</dt><dd>{{ monthly|won }}</dd></div>
+    <div><dt>지금까지 낸 보험료</dt><dd>{{ accumulated|won }}</dd></div>
+  </dl>
+</section>
+{% if policies.is_empty() %}
+<section><div class="empty"><p>유지 중인 계약이 없습니다. 생년월일만 넣으면 보험료를 바로 볼 수 있습니다.</p><a class="btn" href="/products">보험상품 보기</a></div></section>
+{% else %}
+<section>
+  <div class="section-head"><h2>계약</h2><a href="/my/policies">모두 보기</a></div>
+  {% let rows = policies %}{% include "my/policy_table.html" %}
+</section>
+<section>
+  <div class="section-head"><h2>받을 수 있는 보장</h2></div>
+  <div class="scroll"><table class="fold">
+    <thead><tr><th scope="col">보장</th><th scope="col">피보험자</th><th scope="col" class="num">합계 금액</th><th scope="col" class="num">계약 수</th></tr></thead>
+    <tbody>{% for p in protections %}<tr><th scope="row">{{ p.coverage_name }}</th><td data-label="피보험자">{{ p.insured_name }}</td><td class="num" data-label="합계 금액">{{ p.text() }}</td><td class="num" data-label="계약 수">{{ p.policies }}건</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+{% if !claims.is_empty() %}<section>
+  <div class="section-head"><h2>최근 보험금 청구</h2><a href="/my/claims">모두 보기</a></div>
+  {% let rows = claims %}{% include "my/claim_table.html" %}
+</section>{% endif %}
+{% endblock %}

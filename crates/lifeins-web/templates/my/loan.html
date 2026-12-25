@@ -1,0 +1,29 @@
+{% extends "layout.html" %}
+{% block body %}
+{% include "my/menu.html" %}
+<p class="crumb"><a href="/my/policies/{{ policy.policy_id }}">{{ policy.product_name }}</a></p>
+<div class="page-head"><h1>약관대출</h1><p>해약환급금의 80% 안에서 심사 없이 빌릴 수 있습니다. 빌리는 동안에도 보장은 그대로입니다.</p></div>
+{% if let Some(e) = error %}<p class="note bad" role="alert">{{ e }}</p>{% endif %}
+<dl class="figures">
+  <div><dt>빌릴 수 있는 금액</dt><dd>{{ terms.limit|won }}</dd></div>
+  <div><dt>이율</dt><dd>연 {{ "{:.2}"|format(terms.rate) }}%</dd></div>
+  <div><dt>해약환급금</dt><dd>{{ policy.cash_value|won }}</dd></div>
+</dl>
+{% for l in loans %}{% if l.is_open() %}<section>
+  <div class="section-head"><h2>대출 {{ l.loan_no }}</h2></div>
+  <dl class="facts"><div><dt>남은 원금</dt><dd>{{ l.balance|won }}</dd></div><div><dt>오늘까지 이자</dt><dd>{{ l.interest|won }}</dd></div><div><dt>빌린 날</dt><dd>{{ l.loan_date|date }}, {{ l.loan_amount|won }}</dd></div><div><dt>이율</dt><dd>연 {{ l.rate }}%</dd></div></dl>
+  <form method="post" action="/my/policies/{{ policy.policy_id }}/loan/{{ l.loan_id }}" class="spaced"><div class="form">
+    <div class="field"><label for="repay{{ l.loan_id }}">갚을 금액</label><div class="value"><input type="text" id="repay{{ l.loan_id }}" name="amount" value="{{ l.total() }}" inputmode="numeric"><span class="hint">이자를 먼저 채우고 나머지로 원금을 줄입니다.</span></div></div>
+    {% let picker_name = "낼 계좌" %}{% include "my/picker.html" %}</div>
+    <div class="actions"><button class="btn quiet">갚기</button></div></form>
+</section>{% endif %}{% endfor %}
+<section>
+  <h2>새로 빌리기</h2>
+  {% if !policy.in_force() || terms.limit < minimum %}<p class="note">지금은 빌릴 수 있는 금액이 없습니다. 10만 원부터 빌릴 수 있습니다.</p>{% else %}
+  <form method="post" action="/my/policies/{{ policy.policy_id }}/loan" class="narrow"><div class="form">
+    <div class="field"><label for="amount">빌릴 금액</label><div class="value"><input type="text" id="amount" name="amount" value="{{ amount }}" inputmode="numeric" placeholder="예: 1,000,000" required><span class="hint">10만 원부터 {{ terms.limit|amount }}까지, 만 원 단위</span></div></div>
+    {% let picker_name = "받을 계좌" %}{% include "my/picker.html" %}
+    <div class="field"><span class="name">확인</span><div class="value"><label class="pick top"><input type="checkbox" name="agree" value="Y" required> 이자는 날마다 붙고, 갚지 않은 돈은 보험금이나 해약환급금에서 뺀다는 것을 확인했습니다.</label></div></div></div>
+    <div class="actions"><button class="btn">빌리기</button></div></form>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,10 @@
+<div class="scroll"><table class="fold">
+  <thead><tr><th scope="col">상품</th><th scope="col">상태</th><th scope="col">피보험자</th><th scope="col">계약일</th><th scope="col" class="num">보험료</th></tr></thead>
+  <tbody>{% for p in rows %}<tr{% if !p.in_force() && !p.is_lapsed() %} class="off"{% endif %}>
+    <th scope="row"><a href="/my/policies/{{ p.policy_id }}">{{ p.product_name }}</a></th>
+    <td data-label="상태"><span class="tag {{ p.tone() }}">{% if p.status == "01" && p.unpaid_count > 0 %}{{ p.unpaid_count }}회 밀림{% else %}{{ p.status_name }}{% endif %}</span></td>
+    <td data-label="피보험자">{{ p.insured_name }}</td>
+    <td data-label="계약일">{{ p.contract_date|date }}</td>
+    <td class="num" data-label="보험료">{{ p.frequency_text() }} {{ p.premium|won }}</td>
+  </tr>{% endfor %}</tbody>
+</table></div>

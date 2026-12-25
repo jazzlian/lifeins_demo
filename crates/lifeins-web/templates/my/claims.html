@@ -1,0 +1,11 @@
+{% extends "layout.html" %}
+{% block body %}
+{% include "my/menu.html" %}
+<div class="section-head"><h1>보험금 청구</h1><a class="btn small" href="/my/claims/new">청구하기</a></div>
+{% if claims.is_empty() %}<div class="empty"><p>청구한 보험금이 없습니다. 병원에 다녀왔다면 영수증 사진만으로 청구할 수 있습니다.</p></div>
+{% else %}{% let rows = claims %}{% include "my/claim_table.html" %}{% endif %}
+<section class="gap narrow"><h2>이렇게 진행됩니다</h2><ul class="bullets">
+  <li>실손의료비 30만 원 이하는 자동으로 심사해 바로 지급합니다.</li>
+  <li>나머지는 심사자가 확인하고, 서류를 접수한 날부터 3영업일 안에 지급합니다.</li>
+  <li>사망보험금은 상속 서류를 확인해야 해서 고객센터에서 접수합니다.</li></ul></section>
+{% endblock %}

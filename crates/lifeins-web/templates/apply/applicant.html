@@ -1,0 +1,41 @@
+{% extends "layout.html" %}{% import "macros.html" as m %}
+{% block body %}
+{% let step = 1 %}{% include "apply/steps.html" %}
+<div class="page-head"><h1>누가 보장받는지 적어 주세요</h1></div>
+{% if let Some(e) = error %}<p class="note bad" role="alert">{{ e }}</p>{% endif %}
+<div class="apply spaced">
+<form method="post" action="/apply/{{ key }}/applicant">
+  <div class="form">
+    <div class="field"><span class="name">계약자</span><div class="value"><span>{{ me.customer_name }}</span><span class="hint">보험료를 내고 계약을 관리하는 사람입니다.</span></div></div>
+    {% if product.is_child() %}
+    <div class="field"><span class="name">피보험자</span><div class="value">
+      {% for k in children %}<label class="pick"><input type="radio" name="child" value="{{ k.customer_id }}"{% if k.selected %} checked{% endif %}> {{ k.label }}</label>{% endfor %}
+      <label class="pick"><input type="radio" name="child" value="new"{% if children.is_empty() || !child_name.is_empty() %} checked{% endif %}> 다른 자녀 등록하기</label></div></div>
+    <div class="field" data-when="child=new"><label for="child_name">자녀 이름</label><div class="value"><input type="text" id="child_name" name="child_name" value="{{ child_name }}" maxlength="50"></div></div>
+    <div class="field" data-when="child=new"><label for="child_birth">자녀 생년월일</label><div class="value"><input type="date" id="child_birth" name="child_birth" value="{{ child_birth }}" max="{{ ui.today|iso }}"></div></div>
+    <div class="field" data-when="child=new"><span class="name">자녀 성별</span><div class="value"><span class="inline">{% for o in child_genders %}<label class="pick"><input type="radio" name="child_gender" value="{{ o.value }}"{% if o.selected %} checked{% endif %}> {{ o.label }}</label>{% endfor %}</span></div></div>
+    <div class="field"><span class="name">수익자</span><div class="value"><span>{{ me.customer_name }} (부모)</span><span class="hint">만 15세가 안 된 아이의 사망은 법에 따라 보장하지 않습니다.</span></div></div>
+    {% else %}
+    <div class="field"><span class="name">피보험자</span><div class="value"><span>{{ me.customer_name }} (본인){% if let Some(b) = me.birth_date %}, {{ b|date_ko }}생{% endif %}</span></div></div>
+    <div class="field"><label for="job">직업</label><div class="value">{% call m::select("job", jobs) %}{% endcall %}<span class="hint">하는 일에 가장 가까운 것을 고르세요. 위험한 일을 하면 일부 특약에 가입할 수 없습니다.</span>
+      {% if !barred.is_empty() %}<label class="pick"><input type="checkbox" name="drop_barred" value="Y"> 가입할 수 없는 특약을 빼고 계속합니다 ({{ barred.join(", ") }})</label>{% endif %}</div></div>
+    {% if product.is_savings() %}
+    <div class="field"><span class="name">수익자</span><div class="value"><span>{{ me.customer_name }} (본인)</span><span class="hint">만기보험금과 연금은 계약자 본인이 받습니다.</span></div></div>
+    {% else %}
+    <div class="field"><span class="name">사망수익자</span><div class="value">
+      <label class="pick"><input type="radio" name="beneficiary" value="heirs"{% if !named %} checked{% endif %}> 법정상속인</label>
+      <label class="pick"><input type="radio" name="beneficiary" value="named"{% if named %} checked{% endif %}> 받을 사람 지정하기</label></div></div>
+    {% for p in people %}<div class="field" data-when="beneficiary=named"><span class="name">수익자 {{ p.index + 1 }}</span><div class="value"><div class="inline">
+      <input class="short" type="text" name="b{{ p.index }}_name" value="{{ p.name }}" maxlength="50" placeholder="이름" aria-label="수익자 {{ p.index + 1 }} 이름">
+      <input class="short" type="date" name="b{{ p.index }}_birth" value="{{ p.birth }}" max="{{ ui.today|iso }}" aria-label="수익자 {{ p.index + 1 }} 생년월일">
+      <select class="short" name="b{{ p.index }}_relation" aria-label="수익자 {{ p.index + 1 }} 관계">{% for o in p.relations %}<option value="{{ o.value }}"{% if o.selected %} selected{% endif %}>{{ o.label }}</option>{% endfor %}</select>
+      <span class="nowrap"><input class="share" type="number" name="b{{ p.index }}_share" value="{{ p.share }}" min="1" max="100" aria-label="수익자 {{ p.index + 1 }} 비율"> %</span></div>
+      {% if p.index == 1 %}<span class="hint">한 명만 지정하려면 비워 두세요. 비율을 더해 100%가 되어야 합니다.</span>{% endif %}</div></div>{% endfor %}
+    {% endif %}{% endif %}
+  </div>
+  <div class="actions"><button class="btn">다음: 알릴의무</button></div>
+</form>
+<aside>{% call m::paper(doc) %}{% endcall %}</aside>
+</div>
+<form method="post" action="/apply/{{ key }}/discard" class="spaced"><button class="link" data-confirm="작성하던 청약서를 지울까요?">청약서 지우기</button></form>
+{% endblock %}

@@ -1,0 +1,19 @@
+{% extends "layout.html" %}{% import "macros.html" as m %}
+{% block body %}
+{% include "my/menu.html" %}
+<p class="crumb"><a href="/my/policies/{{ policy.policy_id }}">{{ policy.product_name }}</a></p>
+<div class="page-head"><h1>보험료 내기</h1></div>
+{% if let Some(e) = error %}<p class="note bad" role="alert">{{ e }}</p>{% endif %}
+{% if unpaid.is_empty() || policy.status != "01" %}<div class="empty"><p>밀린 보험료가 없습니다. 다음 보험료는 납입기일에 등록된 계좌에서 자동으로 나갑니다.</p><a href="/my/policies/{{ policy.policy_id }}">계약으로 돌아가기</a></div>{% else %}
+<div class="split spaced">
+<form method="post" action="/my/policies/{{ policy.policy_id }}/pay">
+  <div class="form">
+    <div class="field"><label for="until">낼 금액</label><div class="value">{% call m::select("until", counts) %}{% endcall %}<span class="hint">오래된 회차부터 냅니다.</span></div></div>
+    {% let picker_name = "낼 계좌" %}{% include "my/picker.html" %}
+  </div>
+  <p class="small muted spaced">계좌번호 끝 네 자리를 0000으로 바꾸면 잔액 부족으로 실패하는 경우를 볼 수 있습니다.</p>
+  <div class="actions"><button class="btn">보험료 내기</button></div>
+</form>
+<aside class="total-box"><h2>밀린 보험료</h2><ul>{% for u in unpaid %}<li><span>{{ u.installment_no }}회 ({{ u.due_date|date }})</span><span>{{ u.amount|won }}</span></li>{% endfor %}</ul></aside>
+</div>{% endif %}
+{% endblock %}

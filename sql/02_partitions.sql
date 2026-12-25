@@ -1,8 +1,8 @@
 -- ============================================================================
 --  lifeins : 생명보험사 업무 테스트용 데모 데이터베이스
 --  02. 파티션 관리 함수 및 월별 파티션 생성
---  (자동 생성: tools/gen_ddl.py — 수정은 tools/model.py 에서)
---  대상: PostgreSQL 16/17 (EPAS 호환)
+--  (자동 생성: lifeins gen ddl — 수정은 crates/lifeins-model 에서)
+--  대상: PostgreSQL 16 이상
 -- ============================================================================
 \set ON_ERROR_STOP on
 SET client_min_messages = warning;
@@ -188,6 +188,11 @@ INSERT INTO common.partition_registry VALUES ('audit', 'audit_log', 'logged_at',
 SELECT common.fn_create_monthly_partitions('audit', 'personal_data_access_log', DATE '2024-01-01', DATE '2027-01-01', NULL, 4);
 SELECT common.fn_create_default_partition('audit', 'personal_data_access_log');
 INSERT INTO common.partition_registry VALUES ('audit', 'personal_data_access_log', 'accessed_at', NULL, NULL, NULL) ON CONFLICT DO NOTHING;
+
+-- digital.login_history (로그인이력) : RANGE(logged_in_at) 2024-01-01 ~ 2027-01-01
+SELECT common.fn_create_monthly_partitions('digital', 'login_history', DATE '2024-01-01', DATE '2027-01-01', NULL, 4);
+SELECT common.fn_create_default_partition('digital', 'login_history');
+INSERT INTO common.partition_registry VALUES ('digital', 'login_history', 'logged_in_at', NULL, NULL, NULL) ON CONFLICT DO NOTHING;
 
 -- 파티션 현황 확인
 SELECT n.nspname AS schema_name, p.relname AS table_name, count(*) AS partitions

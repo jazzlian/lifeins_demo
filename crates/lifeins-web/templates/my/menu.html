@@ -1,0 +1,9 @@
+<nav class="my-menu" aria-label="내 보험 메뉴">
+  <a href="/my"{% if ui.at("my") %} aria-current="page"{% endif %}>한눈에 보기</a>
+  <a href="/my/policies"{% if ui.at("policies") || ui.at("certificates") %} aria-current="page"{% endif %}>계약</a>
+  <a href="/my/claims"{% if ui.at("claims") %} aria-current="page"{% endif %}>보험금 청구</a>
+  <a href="/my/applications"{% if ui.at("applications") %} aria-current="page"{% endif %}>청약과 설계</a>
+  <a href="/my/notifications"{% if ui.at("notifications") %} aria-current="page"{% endif %}>알림</a>
+  <a href="/my/inquiries"{% if ui.at("inquiries") %} aria-current="page"{% endif %}>1:1 문의</a>
+  <a href="/my/profile"{% if ui.at("profile") %} aria-current="page"{% endif %}>내 정보</a>
+</nav>

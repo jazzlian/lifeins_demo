@@ -1,0 +1,50 @@
+{% extends "layout.html" %}{% import "macros.html" as m %}
+{% block body %}
+{% if application.online %}{% include "apply/steps.html" %}{% endif %}
+{% if let Some(e) = error %}<p class="note bad" role="alert">{{ e }}</p>{% endif %}
+{% if let Some(doc) = doc %}
+<div class="done-page">
+  <div><h1>가입을 마쳤습니다</h1><p class="spaced">{{ application.product_name }}의 보장이 시작됐습니다. 증권은 내 계약에서 언제든 다시 보고 인쇄할 수 있습니다.</p>
+  <div class="actions">{% if let Some(id) = application.policy_id %}<a class="btn" href="/my/policies/{{ id }}">계약 보기</a>{% endif %}<a class="btn quiet" href="/my">내 보험</a></div></div>
+  {% call m::paper(doc) %}{% endcall %}
+</div>
+{% else if application.is_payable() %}
+<div class="page-head"><h1>{% if application.status == "04" %}조건을 붙여 승낙했습니다{% else %}승낙했습니다{% endif %}</h1>
+  <p>{% if let Some(d) = application.expires_on %}{{ d|date_ko }}까지 첫 보험료를 내면 그날부터 보장이 시작됩니다. 그때까지 내지 않으면 청약이 취소됩니다.{% endif %}</p></div>
+<div class="apply">
+<form method="post" action="/my/applications/{{ application.application_id }}/pay" class="stack-lg">
+  {% if application.status == "04" %}<div class="note warn"><p><strong>처음 신청한 조건과 달라졌습니다.</strong></p>
+    <ul class="bullets">{% for c in coverages %}{% if let Some(r) = c.loading_rate %}<li>{{ c.coverage_name }}: 보험료 {{ r }}% 할증 ({{ c.applied_premium|won }}에서 {{ c.premium|won }}으로)</li>{% endif %}{% if let Some(n) = c.exclusion_months %}<li>{{ c.coverage_name }}: 가입하고 {{ n }}개월 동안은 보장하지 않습니다</li>{% endif %}{% endfor %}</ul>
+    {% if let Some(d) = decision %}{% if let Some(t) = d.comments %}<p>심사자 의견: {{ t }}</p>{% endif %}{% endif %}
+    <label class="pick"><input type="checkbox" name="agree_change" value="Y" required> 바뀐 조건에 동의합니다</label></div>{% endif %}
+  <div class="form">
+    <div class="field"><span class="name">첫 보험료</span><div class="value"><span class="big">{{ premium|won }}</span></div></div>
+    <div class="field"><span class="name">내는 방법</span><div class="value"><span class="inline"><label class="pick"><input type="radio" name="method" value="01"{% if !pay.is_card %} checked{% endif %}> 계좌이체</label>{% if pay.card_allowed %}<label class="pick"><input type="radio" name="method" value="02"{% if pay.is_card %} checked{% endif %}> 신용카드</label>{% endif %}</span></div></div>
+    <div class="field" data-when="method=01"><label for="bank">계좌</label><div class="value">{% call m::select("bank", pay.banks) %}{% endcall %}<input type="text" name="account" value="{{ pay.account }}" inputmode="numeric" aria-label="계좌번호"><span class="hint">연습용 계좌번호를 채워 두었습니다. 실제 계좌번호를 넣지 마세요. 끝 네 자리를 0000으로 바꾸면 잔액 부족으로 실패합니다.</span></div></div>
+    {% if pay.card_allowed %}<div class="field" data-when="method=02"><label for="card">카드</label><div class="value">{% call m::select("card", pay.cards) %}{% endcall %}<span class="hint">카드번호는 받지 않습니다. 연습용 번호로 결제합니다.</span></div></div>{% endif %}
+    {% if application.payment_term > 0 %}<div class="field"><label for="day">다음 달부터 내는 날</label><div class="value">{% call m::select("day", pay.days) %}{% endcall %}</div></div>{% endif %}
+  </div>
+  <div class="actions"><button class="btn">{{ premium|won }} 내고 가입하기</button></div>
+</form>
+<aside class="total-box"><h2>청약 내용</h2><ul><li><span>상품</span><span>{{ application.product_name }}</span></li><li><span>피보험자</span><span>{{ application.insured_name }}</span></li><li><span>기간</span><span>{{ application.term_text() }}</span></li></ul>
+  <ul>{% for c in coverages %}<li><span>{{ c.coverage_name }}</span><span class="nowrap">{{ c.premium|won }}</span></li>{% endfor %}</ul></aside>
+</div>
+{% else %}
+<div class="page-head"><h1>{% if application.is_open() %}심사하고 있습니다{% else if application.status == "05" %}이번에는 승낙하지 못했습니다{% else %}{{ application.status_name }}된 청약입니다{% endif %}</h1>
+  {% if application.is_open() %}<p>알려 주신 내용을 심사자가 확인하고 있습니다. 결과가 나오면 알림으로 알려 드립니다.</p>
+  {% else if application.status == "05" %}<p>지금 조건으로는 가입하실 수 없습니다. 가입금액이나 보장을 바꾸거나, 치료가 끝난 뒤 다시 청약할 수 있습니다.</p>{% endif %}</div>
+{% if !reasons.is_empty() && (application.is_open() || application.status == "05") %}<div class="note"><p><strong>{% if application.is_open() %}확인하고 있는 항목{% else %}승낙하지 못한 이유{% endif %}</strong></p><ul class="bullets">{% for r in reasons %}<li>{{ r }}</li>{% endfor %}</ul></div>{% endif %}
+<section class="gap"><h2>청약 내용</h2>
+<dl class="facts">
+  <div><dt>청약번호</dt><dd>{{ application.application_no }}</dd></div>
+  <div><dt>청약일</dt><dd>{{ application.application_date|date }}</dd></div>
+  <div><dt>상품</dt><dd>{{ application.product_name }}</dd></div>
+  <div><dt>피보험자</dt><dd>{{ application.insured_name }}, {{ application.insured_birth|date }}생</dd></div>
+  <div><dt>기간</dt><dd>{{ application.term_text() }}</dd></div>
+  <div><dt>보험료</dt><dd>{{ application.frequency_text() }} {{ application.applied_premium|won }}</dd></div>
+  <div class="full"><dt>수익자</dt><dd>{% for p in parties %}{% if p.party_role != "06" %}{{ p.party_name }}{% if let Some(s) = p.share %} {{ s }}%{% endif %} {% endif %}{% endfor %}</dd></div>
+</dl>
+<div class="scroll spaced"><table class="fold"><thead><tr><th scope="col">담보</th><th scope="col">가입금액</th><th scope="col" class="num">보험료</th></tr></thead><tbody>{% for c in coverages %}<tr><th scope="row">{{ c.coverage_name }}</th><td data-label="가입금액">{{ c.sum|amount }}</td><td class="num" data-label="보험료">{{ c.applied_premium|won }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endif %}
+{% if application.is_open() %}<form method="post" action="/my/applications/{{ application.application_id }}/withdraw" class="spaced"><button class="link" data-confirm="이 청약을 취소할까요? 취소하면 되돌릴 수 없습니다.">청약 취소하기</button></form>{% endif %}
+{% endblock %}

@@ -1,0 +1,10 @@
+[package]
+name = "lifeins-model"
+description = "lifeins 데이터모델 메타데이터 — DDL · ERD · 데이터 사전의 단일 소스"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]

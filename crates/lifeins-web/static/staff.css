@@ -1,0 +1,92 @@
+/* 직원 업무화면: 고객 화면과 같은 색을 쓰되 더 촘촘하게 */
+body.staff { background: #fff; font-size: .9375rem; --chart-1: #00806a; --chart-ctx: #b9c7c1; }
+.desk-head { display: flex; align-items: center; gap: 1.5rem; min-height: 3.5rem; padding: 0 1.5rem; border-bottom: 1px solid var(--line); }
+.desk-head .brand { font-size: 1.0625rem; }
+.desk-head .brand img { width: 2rem; }
+.desk-head .account { margin-left: auto; }
+.desk { display: grid; grid-template-columns: 11.5rem minmax(0, 1fr); min-height: calc(100vh - 3.5rem); }
+.desk-menu { background: var(--paper); border-right: 1px solid var(--line); padding: 1rem 0; display: flex; flex-direction: column; }
+.desk-menu a { padding: .5rem 1.5rem; color: var(--ink); text-decoration: none; }
+.desk-menu a:hover { background: var(--tint); }
+.desk-menu a[aria-current] { font-weight: 600; color: var(--green); background: var(--tint); box-shadow: inset 3px 0 0 var(--green); }
+.desk-menu .out { margin-top: auto; color: var(--muted); font-size: .875rem; }
+.staff main { padding: 1.75rem 2rem 4rem; max-width: 84rem; min-width: 0; }
+.staff h1 { font-size: 1.625rem; }
+.staff h2 { font-size: 1.125rem; }
+.staff .page-head { margin-bottom: 1.25rem; }
+.staff td, .staff tbody th { padding: .5rem .75rem; }
+.staff thead th { padding: .4375rem .75rem; }
+.staff table { font-size: .9375rem; }
+.staff section + section { margin-top: 2.25rem; }
+.staff .halves > section { margin-top: 0; }
+.staff .facts dt, .staff .facts dd { padding: .5rem .75rem; }
+.queue { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 2px solid var(--ink); border-bottom: 1px solid var(--line); }
+.queue li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .25rem 1rem; align-items: start; padding: 1rem 1.25rem; }
+.queue li + li { border-left: 1px solid var(--line); }
+.queue strong { font-size: 2rem; font-weight: 600; line-height: 1.1; font-variant-numeric: normal; }
+.queue a { grid-column: 2; }
+.figures dd { font-variant-numeric: normal; }
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: 1rem; }
+.filters input, .filters select { width: auto; min-height: 2.25rem; padding: .25rem .625rem; }
+.filters input[type="search"] { width: 18rem; }
+.filters .grow { flex: 1; max-width: none; min-width: 12rem; }
+.views { display: flex; gap: 1.25rem; margin-bottom: 1rem; }
+.views a { padding: .375rem 0; color: var(--ink); text-decoration: none; }
+.views a[aria-current] { color: var(--green); font-weight: 600; box-shadow: 0 2px 0 var(--green); }
+.pager { display: flex; gap: 1rem; align-items: center; margin-top: 1rem; }
+.review { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; gap: 2rem; align-items: start; }
+.review > aside { position: sticky; top: 1rem; }
+.review .stack-lg > section + section { margin-top: 0; }
+.panel { border: 1px solid var(--line); border-top: 2px solid var(--ink); padding: 1rem 1.125rem; display: grid; gap: .625rem; background: #fff; }
+.staff .panel + .panel, .staff .panel + section { margin-top: 0; }
+.panel h2 { margin: 0; }
+.panel input[type="text"], .panel select { max-width: none; }
+.nest { display: grid; gap: .5rem; padding-left: 1.75rem; }
+.nest-line { display: grid; gap: .25rem; padding-bottom: .75rem; border-bottom: 1px solid var(--line); }
+.nest-line legend { font-weight: 600; padding: 0; }
+.log { display: grid; gap: .75rem; }
+.log li { line-height: 1.5; }
+.close-day { justify-items: start; margin-bottom: 1.5rem; }
+details > div.wide { max-width: 40rem; }
+
+figcaption { display: grid; gap: .125rem; margin-bottom: .75rem; }
+.legend { display: flex; gap: 1.25rem; margin-bottom: .5rem; font-size: .875rem; }
+.legend li { display: flex; align-items: center; gap: .4rem; }
+.chart-box { position: relative; }
+.chart { display: block; width: 100%; height: auto; overflow: visible; }
+.s1 { fill: var(--chart-1); }
+.ctx { fill: var(--chart-ctx); }
+.chart .grid { stroke: #e2eae6; stroke-width: 1; }
+.chart .limit { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.chart text { font-family: var(--sans); font-size: 12px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.chart .name, .chart .value { font-size: 13px; fill: var(--ink); }
+.chart .value { font-weight: 600; }
+.chart .hit { fill: transparent; outline: none; }
+.chart .hit:hover, .chart .hit:focus { fill: rgb(16 51 44 / .06); }
+.tip { position: absolute; z-index: 2; pointer-events: none; background: var(--ink); color: #fff; padding: .5rem .75rem; border-radius: 3px; font-size: .875rem; line-height: 1.5; white-space: nowrap; transform: translate(-50%, calc(-100% - 8px)); }
+.tip strong { display: block; font-weight: 600; }
+.chart-table { border: 0; margin-top: .5rem; }
+.chart-table summary { padding: .25rem 0; font-size: .875rem; color: var(--muted); }
+.chart-table > div { padding: 0; }
+
+@media (max-width: 64rem) {
+  .review { grid-template-columns: minmax(0, 1fr); }
+  .review > aside { position: static; }
+  .staff .halves { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 48rem) {
+  .staff .scroll table { min-width: 58rem; }
+  .staff .chart-table .scroll table { min-width: 0; }
+  .chart-box { overflow-x: auto; }
+  .chart { min-width: 34rem; }
+  .desk-head .brand { flex: none; }
+  .desk { grid-template-columns: minmax(0, 1fr); }
+  .desk-menu { flex-direction: row; overflow-x: auto; padding: 0 1rem; border-right: 0; border-bottom: 1px solid var(--line); }
+  .desk-menu a { padding: .625rem .75rem; white-space: nowrap; }
+  .desk-menu a[aria-current] { box-shadow: inset 0 -3px 0 var(--green); }
+  .desk-menu .out { margin: 0; }
+  .desk-head { flex-wrap: wrap; padding: .5rem 1rem; gap: .25rem 1rem; }
+  .staff main { padding: 1.25rem 1rem 3rem; }
+  .queue { grid-template-columns: minmax(0, 1fr); }
+  .queue li + li { border-left: 0; border-top: 1px solid var(--line); }
+}

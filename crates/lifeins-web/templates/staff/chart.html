@@ -1,0 +1,3 @@
+{% if !chart.legend.is_empty() %}<ul class="legend">{% for l in chart.legend %}<li><svg width="12" height="12" aria-hidden="true"><rect class="{{ l.0 }}" width="12" height="12" rx="2"/></svg>{{ l.1 }}</li>{% endfor %}</ul>{% endif %}
+<div class="chart-box">{{ chart.svg|safe }}</div>
+<details class="chart-table"><summary>표로 보기</summary><div class="scroll"><table><thead><tr>{% for h in chart.head %}<th scope="col"{% if !loop.first %} class="num"{% endif %}>{{ h }}</th>{% endfor %}</tr></thead><tbody>{% for r in chart.rows %}<tr>{% for v in r %}{% if loop.first %}<th scope="row">{{ v }}</th>{% else %}<td class="num">{{ v }}</td>{% endif %}{% endfor %}</tr>{% endfor %}</tbody></table></div></details>

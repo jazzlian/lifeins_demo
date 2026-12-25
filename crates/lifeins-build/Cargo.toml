@@ -1,0 +1,17 @@
+[package]
+name = "lifeins-build"
+description = "psql 없이 lifeins 데이터베이스를 구축·검증하는 라이브러리"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+chrono.workspace = true
+futures-util.workspace = true
+rpassword = "7"
+tokio.workspace = true
+tokio-postgres.workspace = true
+unicode-width = "0.2"

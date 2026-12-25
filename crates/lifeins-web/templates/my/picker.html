@@ -1,0 +1,7 @@
+<div class="field"><span class="name">{{ picker_name }}</span><div class="value">
+{% if let Some(s) = picker.saved %}<label class="pick"><input type="radio" name="source" value="saved"{% if !picker.other %} checked{% endif %}> 등록된 {{ s }}</label>
+<label class="pick"><input type="radio" name="source" value="other"{% if picker.other %} checked{% endif %}> 다른 계좌</label>
+<div data-when="source=other" class="stack-sm">{% else %}<input type="hidden" name="source" value="other"><div class="stack-sm">{% endif %}
+<select name="bank" aria-label="은행">{% for o in picker.banks %}<option value="{{ o.value }}"{% if o.selected %} selected{% endif %}>{{ o.label }}</option>{% endfor %}</select>
+<input type="text" name="account" value="{{ picker.number }}" inputmode="numeric" aria-label="계좌번호">
+<span class="hint">연습용 계좌번호를 채워 두었습니다. 실제 계좌번호를 넣지 마세요.</span></div></div></div>

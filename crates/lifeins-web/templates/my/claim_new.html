@@ -1,0 +1,41 @@
+{% extends "layout.html" %}{% import "macros.html" as m %}
+{% block body %}
+{% include "my/menu.html" %}
+<p class="crumb"><a href="/my/claims/new">다른 계약으로 청구하기</a></p>
+<div class="page-head"><h1>보험금 청구하기</h1><p>{{ policy.product_name }}, 피보험자 {{ policy.insured_name }}</p></div>
+{% if policy.is_lapsed() %}<p class="note warn">{% if let Some(d) = policy.lapse_date %}{{ d|date_ko }}에 {% endif %}보장이 멈춘 계약입니다. 그 전에 생긴 일만 보장합니다.</p>{% endif %}
+{% if let Some(e) = error %}<p class="note bad" role="alert">{{ e }}</p>{% endif %}
+{% if rows.is_empty() %}<div class="empty"><p>이 계약에는 홈페이지에서 청구할 수 있는 담보가 없습니다. 사망보험금과 만기보험금은 고객센터에서 도와드립니다.</p><a class="btn quiet" href="/my/inquiries/new?policy={{ policy.policy_id }}">문의하기</a></div>{% else %}
+<form method="post" action="/my/claims" enctype="multipart/form-data" class="stack-lg spaced">
+  <input type="hidden" name="policy" value="{{ policy.policy_id }}">
+  <div><h2 class="mb">무슨 일이 있었나요?</h2><div class="form">
+    <div class="field"><span class="name">원인</span><div class="value">{% call m::radios("accident_type", accidents) %}{% endcall %}</div></div>
+    <div class="field"><label for="accident_date">날짜</label><div class="value"><input type="date" id="accident_date" name="accident_date" value="{{ accident_date }}" min="{{ policy.contract_date|iso }}" max="{{ ui.today|iso }}" required><span class="hint">다친 날이나 처음 진단받은 날</span></div></div>
+    <div class="field"><label for="hospital">병원</label><div class="value"><input type="text" id="hospital" name="hospital" value="{{ hospital }}" maxlength="100"></div></div>
+    <div class="field"><label for="detail">내용</label><div class="value"><textarea id="detail" name="detail" maxlength="500" rows="3" placeholder="예: 계단에서 넘어져 손목을 다쳤고, 정형외과에서 엑스레이를 찍고 약을 받았습니다." required>{{ detail }}</textarea></div></div>
+  </div></div>
+  <div><h2 class="mb">무엇을 청구하나요?</h2>
+  <div class="scroll"><table class="fold"><thead><tr><th scope="col">담보</th><th scope="col">가입금액</th><th scope="col">청구할 내용</th></tr></thead>
+  <tbody>{% for r in rows %}<tr>
+    <td><p class="coverage-name">{{ r.coverage.coverage_name }}</p><p class="coverage-note">{{ r.coverage.description }}</p></td>
+    <td data-label="가입금액">{{ r.coverage.sum_text() }}</td>
+    <td>{% if r.ask == "once" %}<label class="pick"><input type="checkbox" name="c_{{ r.coverage.policy_coverage_id }}" value="1"{% if !r.value.is_empty() %} checked{% endif %}> 청구합니다</label>
+    {% else if r.ask == "surgery" %}<select name="c_{{ r.coverage.policy_coverage_id }}" aria-label="{{ r.coverage.coverage_name }} 수술 종류">{% for o in r.choices %}<option value="{{ o.value }}"{% if o.selected %} selected{% endif %}>{{ o.label }}</option>{% endfor %}</select>
+    {% else if r.ask == "expense" %}<span class="nowrap"><input class="short" type="text" inputmode="numeric" name="c_{{ r.coverage.policy_coverage_id }}" value="{{ r.value }}" placeholder="0" aria-label="{{ r.coverage.coverage_name }} 병원비"> 원</span><p class="coverage-note">영수증에서 본인이 낸 금액. 자기부담 {{ r.coverage.self_pay_rate.unwrap_or(0) }}%{% if let Some(n) = r.coverage.self_pay_min %}{% if *n > 0 %}(최소 {{ n|amount }}){% endif %}{% endif %}를 빼고 드립니다.</p>
+    {% else if r.ask == "days" %}<span class="nowrap"><input class="share" type="number" name="c_{{ r.coverage.policy_coverage_id }}" value="{{ r.value }}" min="0" max="{{ r.maximum }}" aria-label="{{ r.coverage.coverage_name }} 입원일수"> 일 입원</span>
+    {% else %}<span class="nowrap"><input class="share" type="number" name="c_{{ r.coverage.policy_coverage_id }}" value="{{ r.value }}" min="0" max="{{ r.maximum }}" aria-label="{{ r.coverage.coverage_name }} 치아 개수"> 개</span>{% endif %}</td>
+  </tr>{% endfor %}</tbody></table></div>
+  <p class="small muted">실손의료비를 {{ auto_limit|amount }} 이하로 청구하면 자동으로 심사해 바로 지급합니다.</p></div>
+  <div><h2 class="mb">서류와 받을 계좌</h2><div class="form">
+    <div class="field"><label for="file_03">진료비 영수증</label><div class="value"><input type="file" id="file_03" name="file_03" accept=".pdf,.jpg,.jpeg,.png"></div></div>
+    <div class="field"><label for="file_02">진단서</label><div class="value"><input type="file" id="file_02" name="file_02" accept=".pdf,.jpg,.jpeg,.png"></div></div>
+    <div class="field"><label for="file_10">그 밖의 서류</label><div class="value"><input type="file" id="file_10" name="file_10" accept=".pdf,.jpg,.jpeg,.png"><span class="hint">PDF, JPG, PNG 파일을 10MB까지 올릴 수 있습니다. 실제 진료 서류는 올리지 마세요.</span>
+      <label class="pick"><input type="checkbox" name="sample" value="Y" checked> 올릴 파일이 없으면 연습용 서류로 대신합니다</label></div></div>
+    <div class="field"><span class="name">받을 계좌</span><div class="value">
+      {% if let Some(s) = saved_account %}<label class="pick"><input type="radio" name="source" value="saved"{% if !other_account %} checked{% endif %}> 등록된 {{ s }}</label><label class="pick"><input type="radio" name="source" value="other"{% if other_account %} checked{% endif %}> 다른 계좌</label><div data-when="source=other" class="stack-sm">{% else %}<input type="hidden" name="source" value="other"><div class="stack-sm">{% endif %}
+      {% call m::select("bank", banks) %}{% endcall %}<input type="text" name="account" value="{{ number }}" inputmode="numeric" aria-label="계좌번호"><span class="hint">연습용 계좌번호를 채워 두었습니다.</span></div></div></div>
+    <div class="field"><label for="verify">본인인증</label><div class="value">{% call m::select("verify", verifies) %}{% endcall %}<span class="hint">체험용이라 실제로 인증하지 않습니다.</span></div></div>
+  </div></div>
+  <div class="actions"><button class="btn">청구하기</button></div>
+</form>{% endif %}
+{% endblock %}

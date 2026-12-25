@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ ui.title }} | 클라우드브로생명 업무화면</title>
+<link rel="icon" href="/static/favicon.svg?v={{ ui.version() }}" type="image/svg+xml">
+<link rel="stylesheet" href="/static/site.css?v={{ ui.version() }}">
+<link rel="stylesheet" href="/static/staff.css?v={{ ui.version() }}">
+<script src="/static/site.js?v={{ ui.version() }}" defer></script>
+</head>
+<body class="staff">
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="desk-head">
+  <a class="brand" href="/staff"><img src="/static/favicon.svg?v={{ ui.version() }}" alt="" width="40" height="23">클라우드브로생명 업무화면</a>
+  <p>영업일 <strong>{{ ui.today|date }}</strong></p>
+  {% if let Some(s) = ui.staff %}<div class="account"><span>{{ s.user_name }} <span class="muted">{{ s.role_name }}</span></span><form method="post" action="/staff/logout"><button class="link">로그아웃</button></form></div>{% endif %}
+</header>
+<div class="desk">
+{% if let Some(s) = ui.staff %}<nav class="desk-menu" aria-label="업무 메뉴">
+  <a href="/staff"{% if ui.at("staff") %} aria-current="page"{% endif %}>업무 현황</a>
+  {% if s.can_uw() %}<a href="/staff/underwriting"{% if ui.at("underwriting") %} aria-current="page"{% endif %}>인수심사</a>{% endif %}
+  {% if s.can_claims() %}<a href="/staff/claims"{% if ui.at("claims") %} aria-current="page"{% endif %}>보험금심사</a>{% endif %}
+  {% if s.can_service() %}<a href="/staff/inquiries"{% if ui.at("inquiries") %} aria-current="page"{% endif %}>1:1 문의</a>{% endif %}
+  <a href="/staff/customers"{% if ui.at("customers") || ui.at("policies") %} aria-current="page"{% endif %}>고객 조회</a>
+  {% if s.can_ops() %}<a href="/staff/operations"{% if ui.at("operations") %} aria-current="page"{% endif %}>영업일 마감</a>
+  <a href="/staff/access-log"{% if ui.at("access-log") %} aria-current="page"{% endif %}>접근기록</a>{% endif %}
+  <a class="out" href="/">고객 화면</a>
+</nav>{% endif %}
+<main id="main">
+{% if let Some(message) = ui.flash %}<p class="flash" role="status">{{ message }}</p>{% endif %}
+{% block body %}{% endblock %}
+</main>
+</div>
+</body>
+</html>

@@ -224,7 +224,7 @@ SELECT t.policy_id, t.biz_date, '01', round(p.accumulated_premium * f.reserve_ra
        GREATEST(0, t.surrender_value - t.loan_principal - t.loan_interest), t.biz_date::timestamp + interval '17 hours', t.bank_code,
        t.account_no_masked, '01'
 FROM tx t JOIN policy.policy p ON p.policy_id = t.policy_id
-JOIN product.reserve_factor f ON f.product_version_id = p.product_version_id AND f.payment_term = p.payment_term
+JOIN product.reserve_factor f ON f.product_version_id = p.product_version_id AND f.insurance_term = p.insurance_term AND f.payment_term = p.payment_term
   AND f.policy_year = LEAST(40, extract(year FROM age(t.biz_date, p.effective_date))::int + 1);
 
 INSERT INTO policy.policy_loan_transaction (loan_id, policy_id, txn_at, txn_type, amount, balance_after, channel_code) SELECT t.loan_id, t.policy_id,

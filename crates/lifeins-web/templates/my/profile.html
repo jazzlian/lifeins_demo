@@ -1,0 +1,36 @@
+{% extends "layout.html" %}{% import "macros.html" as m %}
+{% block body %}
+{% include "my/menu.html" %}
+<div class="page-head"><h1>내 정보</h1></div>
+{% if let Some(e) = error %}<p class="note bad" role="alert">{{ e }}</p>{% endif %}
+<dl class="facts">
+  <div><dt>고객번호</dt><dd>{{ contact.customer_no }}</dd></div>
+  <div><dt>아이디</dt><dd>{{ login_id }}</dd></div>
+  <div><dt>직업</dt><dd>{{ contact.job_name.as_deref().unwrap_or("등록 안 함") }}</dd></div>
+  <div><dt>지난 로그인</dt><dd>{{ contact.last_login_at|time_opt }}</dd></div>
+</dl>
+<section class="narrow">
+  <div class="section-head"><h2>연락처와 주소</h2></div>
+  <form method="post" action="/my/profile/contact">
+    <div class="form">
+      <div class="field"><label for="mobile">휴대폰</label><div class="value"><input type="tel" id="mobile" name="mobile" value="{{ contact.mobile.as_deref().unwrap_or("") }}" autocomplete="tel" required></div></div>
+      <div class="field"><label for="email">이메일</label><div class="value"><input type="email" id="email" name="email" value="{{ contact.email.as_deref().unwrap_or("") }}" autocomplete="email" required></div></div>
+      <div class="field"><label for="region">주소</label><div class="value"><span>{{ contact.address.as_deref().unwrap_or("등록된 주소가 없습니다") }}</span>
+        {% call m::select("region", regions) %}{% endcall %}<input type="text" name="address" maxlength="120" aria-label="새 주소" placeholder="이사했을 때만 새 주소 입력"><span class="hint">바꾸면 모든 계약에 함께 적용됩니다.</span></div></div>
+      <div class="field"><span class="name">소식 받기</span><div class="value"><label class="pick"><input type="checkbox" name="marketing" value="Y"{% if contact.marketing %} checked{% endif %}> 혜택과 상품 소식을 받겠습니다</label></div></div>
+    </div>
+    <div class="actions"><button class="btn">저장하기</button></div>
+  </form>
+</section>
+<section class="narrow">
+  <div class="section-head"><h2>비밀번호</h2></div>
+  <form method="post" action="/my/profile/password">
+    <div class="form">
+      {% if contact.has_password %}<div class="field"><label for="current">지금 비밀번호</label><div class="value"><input type="password" id="current" name="current" autocomplete="current-password" required></div></div>{% endif %}
+      <div class="field"><label for="password">새 비밀번호</label><div class="value"><input type="password" id="password" name="password" minlength="10" maxlength="64" autocomplete="new-password" required><span class="hint">10자 이상. 영문자에 숫자나 기호를 섞어 주세요.{% if !contact.has_password %} 비밀번호를 정하면 체험 계정도 아이디로 로그인할 수 있습니다.{% endif %}</span></div></div>
+      <div class="field"><label for="password2">새 비밀번호 확인</label><div class="value"><input type="password" id="password2" name="password2" maxlength="64" autocomplete="new-password" required></div></div>
+    </div>
+    <div class="actions"><button class="btn">비밀번호 바꾸기</button></div>
+  </form>
+</section>
+{% endblock %}

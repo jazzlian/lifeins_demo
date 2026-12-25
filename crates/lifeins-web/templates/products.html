@@ -1,0 +1,19 @@
+{% extends "layout.html" %}{% import "macros.html" as m %}
+{% block body %}
+<div class="page-head">
+  <h1>보험상품</h1>
+  <p>설계사를 거치지 않는 다이렉트 상품입니다. 모집수수료가 없어 같은 보장이면 일반 상품보다 보험료가 낮습니다.</p>
+</div>
+<form data-live-form="/products" action="/products" method="get">
+  <div class="form">
+    <div class="field"><label for="birth">생년월일</label><div class="value"><input type="date" id="birth" name="birth" value="{{ birth|iso }}" min="1920-01-01" max="{{ ui.today|iso }}" required></div></div>
+    <div class="field"><span class="name">성별</span><div class="value">{% call m::radios("gender", genders) %}{% endcall %}</div></div>
+  </div>
+  <noscript><div class="actions"><button class="btn">보험료 다시 계산</button></div></noscript>
+</form>
+<section>
+  <div data-live="price-head"><h2>{{ price_title }}</h2></div>
+  <div class="scroll" data-live="price-table">{% include "price_table.html" %}</div>
+  <p class="small muted">담배를 피우지 않는 사람이 주계약에 기본 가입금액으로 가입할 때의 보험료입니다. 어린이보험은 5세 아이, 실손의료비보험은 입원·통원 보장을 모두 넣은 금액입니다.</p>
+</section>
+{% endblock %}

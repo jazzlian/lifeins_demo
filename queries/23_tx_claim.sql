@@ -27,7 +27,7 @@ ORDER BY pc.sum_assured DESC, p.policy_id LIMIT 1;
 INSERT INTO claim.claim (claim_id, claim_no, policy_id, insured_customer_id, claimant_customer_id, claim_type, accident_date, accident_type,
         diagnosis_code, hospital_name, receipt_date, receipt_channel, claimed_amount, claim_status, adjuster_user_id, fraud_suspicion_yn)
 SELECT t.claim_id, 'CL' || to_char(t.biz_date, 'YYYYMM') || lpad(t.claim_id::text, 9, '0'), t.policy_id, t.insured_customer_id,
-       t.policyholder_customer_id, '02', t.accident_date, '01', t.diagnosis_code, '한국중앙병원', t.biz_date, '01', t.sum_assured, '01', t.adjuster,
+       t.policyholder_customer_id, '02', t.accident_date, '01', t.diagnosis_code, '구름대학교병원', t.biz_date, '01', t.sum_assured, '01', t.adjuster,
        'N' FROM tx t;
 INSERT INTO claim.claim_coverage (claim_id, policy_coverage_id, coverage_id, claimed_amount) SELECT t.claim_id, t.policy_coverage_id, t.coverage_id,
        t.sum_assured FROM tx t;

@@ -19,7 +19,7 @@ SELECT n.nspname AS schema_name,
        pg_size_pretty(sum(pg_total_relation_size(c.oid)) FILTER (WHERE c.relkind IN ('r','m'))) AS total_size
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE c.relkind IN ('r','p','m')
-  AND n.nspname IN ('common','customer','product','sales','underwriting','policy','billing','claim','commission','reinsurance','accounting','service','audit')
+  AND n.nspname IN ('common','customer','product','sales','underwriting','policy','billing','claim','commission','reinsurance','accounting','service','audit','digital')
 GROUP BY n.nspname ORDER BY sum(pg_total_relation_size(c.oid)) FILTER (WHERE c.relkind IN ('r','m')) DESC NULLS LAST;
 
 \echo ''
@@ -43,7 +43,7 @@ JOIN pg_namespace n ON n.oid = c.relnamespace
 JOIN leaf ON leaf.root_oid = c.oid
 JOIN pg_class l ON l.oid = leaf.leaf_oid
 WHERE c.relkind IN ('r','p')
-  AND n.nspname IN ('common','customer','product','sales','underwriting','policy','billing','claim','commission','reinsurance','accounting','service','audit')
+  AND n.nspname IN ('common','customer','product','sales','underwriting','policy','billing','claim','commission','reinsurance','accounting','service','audit','digital')
   AND NOT EXISTS (SELECT 1 FROM pg_inherits i WHERE i.inhrelid = c.oid)
 GROUP BY n.nspname, c.relname, c.relkind
 ORDER BY sum(pg_total_relation_size(l.oid)) DESC;
@@ -74,7 +74,10 @@ UNION ALL SELECT 'claim.claim', count(*) FROM claim.claim
 UNION ALL SELECT 'commission.commission_ledger', count(*) FROM commission.commission_ledger
 UNION ALL SELECT 'accounting.reserve_snapshot', count(*) FROM accounting.reserve_snapshot
 UNION ALL SELECT 'service.contact_history', count(*) FROM service.contact_history
-UNION ALL SELECT 'audit.audit_log', count(*) FROM audit.audit_log;
+UNION ALL SELECT 'audit.audit_log', count(*) FROM audit.audit_log
+UNION ALL SELECT 'digital.online_account', count(*) FROM digital.online_account
+UNION ALL SELECT 'digital.premium_quote', count(*) FROM digital.premium_quote
+UNION ALL SELECT 'digital.application_draft', count(*) FROM digital.application_draft;
 
 \echo ''
 \echo '=== 6. 업무 분포 ==='
@@ -87,6 +90,11 @@ SELECT common.fn_code_name('PRODUCT_CATEGORY', pr.product_category) AS category,
        round(avg(p.premium_amount)) AS avg_premium_per_installment
 FROM policy.policy p JOIN product.product pr ON pr.product_id = p.product_id
 GROUP BY pr.product_category ORDER BY count(*) DESC;
+
+-- 온라인 채널이 신계약에서 차지하는 비중
+SELECT extract(year FROM contract_date)::int AS contract_year, count(*) AS policies, count(*) FILTER (WHERE channel_type = '05') AS online,
+       round(100.0 * count(*) FILTER (WHERE channel_type = '05') / count(*), 1) AS online_pct
+FROM policy.policy GROUP BY 1 ORDER BY 1;
 
 SELECT common.fn_code_name('CLAIM_TYPE', claim_type) AS claim_type, count(*) AS claims,
        count(*) FILTER (WHERE claim_status = '05') AS paid, count(*) FILTER (WHERE claim_status = '06') AS declined,
@@ -103,6 +111,7 @@ UNION ALL SELECT 'reserve_snapshot→policy', count(*) FROM accounting.reserve_s
 UNION ALL SELECT 'contact_history→customer', count(*) FROM service.contact_history h WHERE NOT EXISTS (SELECT 1 FROM customer.customer c WHERE c.customer_id = h.customer_id)
 UNION ALL SELECT 'journal_entry→gl_account', count(*) FROM accounting.journal_entry j WHERE NOT EXISTS (SELECT 1 FROM accounting.gl_account g WHERE g.account_code = j.account_code)
 UNION ALL SELECT 'journal 차대변 불일치(전표)', count(*) FROM (SELECT journal_no, entry_date FROM accounting.journal_entry GROUP BY 1, 2 HAVING sum(debit_amount) <> sum(credit_amount)) x
+UNION ALL SELECT 'login_history→online_account', count(*) FROM digital.login_history h WHERE NOT EXISTS (SELECT 1 FROM digital.online_account a WHERE a.account_id = h.account_id)
 UNION ALL SELECT 'default 파티션 유입(premium_payment)', count(*) FROM billing.premium_payment_default;
 
 \echo ''

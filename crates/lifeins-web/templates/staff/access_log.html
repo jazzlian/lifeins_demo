@@ -1,0 +1,8 @@
+{% extends "staff/layout.html" %}
+{% block body %}
+<div class="page-head"><h1>개인정보 접근기록</h1><p>직원이 고객 정보를 연 기록입니다. 찾는 말을 넣지 않으면 최근 한 달만 보여 줍니다. 시각은 영업일이 아니라 실제 시각입니다.</p></div>
+<form action="/staff/access-log" method="get" class="filters"><label class="visually-hidden" for="q">사번 또는 고객번호</label><input type="search" id="q" name="q" value="{{ query }}" placeholder="사번 또는 고객번호"><button class="btn small">찾기</button></form>
+<div class="scroll"><table><thead><tr><th scope="col">때</th><th scope="col">직원</th><th scope="col">고객</th><th scope="col">한 일</th><th scope="col">목적</th><th scope="col">화면</th><th scope="col">접속 주소</th></tr></thead>
+<tbody>{% for a in items %}<tr><td class="nowrap">{{ a.at|time }}</td><td>{{ a.user_name.as_deref().unwrap_or("") }} <span class="muted small">{{ a.user_id }} {{ a.role_name.as_deref().unwrap_or("") }}</span></td><td>{% if let Some(n) = a.customer_name %}{{ n|masked }}{% endif %} <span class="muted small">{{ a.customer_no.as_deref().unwrap_or("") }}</span></td><td>{{ a.type_name }}</td><td>{{ a.purpose }}</td><td>{{ a.menu.as_deref().unwrap_or("–") }}</td><td>{{ a.ip.as_deref().unwrap_or("–") }}</td></tr>{% endfor %}</tbody></table></div>
+{% let keep = "q={}&"|format(query|query) %}{% include "staff/pager.html" %}
+{% endblock %}

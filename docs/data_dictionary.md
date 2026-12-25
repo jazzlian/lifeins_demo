@@ -1,27 +1,28 @@
 # lifeins 데이터 사전 (테이블/컬럼 정의서)
 
-자동 생성: `tools/gen_ddl.py` (원본: `tools/model.py`)
+자동 생성: `lifeins gen ddl` (원본: `crates/lifeins-model`)
 
-- 스키마 13개, 테이블 62개, 컬럼 674개, 관계 110개
-- 파티션 테이블: `customer.customer_change_history`, `policy.policy_status_history`, `policy.policy_change`, `policy.policy_loan_transaction`, `billing.premium_payment`, `claim.claim_payment`, `commission.commission_ledger`, `reinsurance.cession_premium`, `accounting.journal_entry`, `accounting.reserve_snapshot`, `service.contact_history`, `audit.audit_log`, `audit.personal_data_access_log`
+- 스키마 14개, 테이블 83개, 컬럼 860개, 관계 140개
+- 파티션 테이블: `customer.customer_change_history`, `policy.policy_status_history`, `policy.policy_change`, `policy.policy_loan_transaction`, `billing.premium_payment`, `claim.claim_payment`, `commission.commission_ledger`, `reinsurance.cession_premium`, `accounting.journal_entry`, `accounting.reserve_snapshot`, `service.contact_history`, `audit.audit_log`, `audit.personal_data_access_log`, `digital.login_history`
 
 ## 스키마 개요
 
 | 스키마 | 한글명 | 설명 | 테이블 수 |
 |---|---|---|---|
-| `common` | 공통 | 공통코드, 행정구역, 시스템 사용자, 배치이력 등 전사 공통 기준정보 | 5 |
+| `common` | 공통 | 공통코드, 행정구역, 시스템 사용자, 배치이력 등 전사 공통 기준정보 | 8 |
 | `customer` | 고객 | 개인/법인 고객 마스터, 주소·연락처·동의·관계, 고객정보 변경이력 | 7 |
-| `product` | 상품 | 보험상품·상품버전·담보(급부)·보험료율·위험률·인수규칙·준비금계수 | 8 |
+| `product` | 상품 | 보험상품·상품버전·담보(급부)·보험료율·위험률·인수규칙·준비금계수 | 9 |
 | `sales` | 영업조직 | 영업조직 계층, 모집인(설계사), 소속이력, 영업목표 | 4 |
-| `underwriting` | 청약/인수심사 | 청약, 청약담보, 계약전 알릴의무(고지), 건강진단, 인수심사 결정 | 5 |
-| `policy` | 보험계약/보전 | 보험계약 마스터, 계약관계자, 계약담보, 상태이력, 계약변경(보전), 약관대출, 해지, 부활 | 9 |
-| `billing` | 수납 | 납입계좌, 회차별 보험료 수납이력, 환급, 납입최고/실효예고 통지 | 4 |
+| `underwriting` | 청약/인수심사 | 청약, 청약담보, 계약전 알릴의무(고지), 건강진단, 인수심사 결정 | 7 |
+| `policy` | 보험계약/보전 | 보험계약 마스터, 계약관계자, 계약담보, 상태이력, 계약변경(보전), 약관대출, 해지, 부활 | 10 |
+| `billing` | 수납 | 납입계좌, 회차별 보험료 수납이력, 환급, 납입최고/실효예고 통지 | 5 |
 | `claim` | 보험금지급 | 사고접수/청구, 청구담보, 서류, 심사, 조사, 지급이력 | 6 |
 | `commission` | 수수료 | 모집수수료율, 수수료 원장(계산·지급·환수) | 2 |
 | `reinsurance` | 재보험 | 재보험사, 재보험특약(출재계약), 출재, 출재보험료/재보험금 정산 | 4 |
 | `accounting` | 회계/계리 | 계정과목, 회계분개, IFRS17 계약그룹, 책임준비금 월말 스냅샷 | 4 |
 | `service` | 고객서비스 | 고객 상담이력(콜센터/챗봇/앱), 민원 | 2 |
 | `audit` | 감사/보안 | 시스템 감사로그, 개인정보 접근기록 | 2 |
+| `digital` | 디지털채널 | 온라인회원·로그인·세션, 본인인증, 보험료설계, 온라인청약, 전자서명, 1:1문의, 알림, 공지·FAQ, 상품전시 | 13 |
 
 ## common (공통)
 
@@ -29,7 +30,7 @@
 
 공통코드의 분류 그룹(예: POLICY_STATUS)  
 구분: reference  
-SF=1 예상 행수: 91
+SF=1 예상 행수: 112
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
@@ -45,7 +46,7 @@ SF=1 예상 행수: 91
 
 코드그룹별 코드값과 코드명  
 구분: reference  
-SF=1 예상 행수: 492
+SF=1 예상 행수: 574
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
@@ -91,7 +92,7 @@ SF=1 예상 행수: 1,200
 | `last_login_at` | 최종로그인일시 | timestamptz | Y |  |  |  |
 | `created_at` | 생성일시 | timestamptz |  |  |  | 기본값 now() |
 
-참조하는 테이블: `underwriting.application.underwriter_user_id`, `underwriting.underwriting_decision.underwriter_user_id`, `claim.claim.adjuster_user_id`, `claim.claim_assessment.assessor_user_id`, `claim.claim_investigation.investigator_user_id`, `service.complaint.handler_user_id`, `audit.audit_log.user_id`(논리), `audit.personal_data_access_log.user_id`(논리)
+참조하는 테이블: `common.user_credential.user_id`, `underwriting.application.underwriter_user_id`, `underwriting.underwriting_decision.underwriter_user_id`, `claim.claim.adjuster_user_id`, `claim.claim_assessment.assessor_user_id`, `claim.claim_investigation.investigator_user_id`, `service.complaint.handler_user_id`, `audit.audit_log.user_id`(논리), `audit.personal_data_access_log.user_id`(논리), `digital.web_session.user_id`, `digital.inquiry.answered_by`
 
 ### `common.batch_job_log` — 배치작업이력
 
@@ -109,6 +110,50 @@ SF=1 예상 행수: 7,070
 | `job_status` | 실행상태 | varchar(2) |  |  |  | 01 성공, 02 실패, 03 실행중 |
 | `processed_count` | 처리건수 | bigint | Y |  |  |  |
 | `error_message` | 오류메시지 | varchar(1000) | Y |  |  |  |
+
+### `common.user_credential` — 사용자인증정보
+
+업무시스템 로그인용 비밀번호(Argon2id 해시)와 잠금 상태  
+구분: master  
+SF=1 예상 행수: 0
+
+| 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
+|---|---|---|---|---|---|---|
+| `user_id` | 사용자ID | varchar(30) |  | PK,FK | `common.app_user.user_id` |  |
+| `password_hash` | 비밀번호해시 | varchar(200) |  |  |  | Argon2id PHC 문자열 |
+| `login_fail_count` | 연속로그인실패횟수 | smallint |  |  |  | 기본값 0 |
+| `locked_until` | 잠금해제일시 | timestamptz | Y |  |  |  |
+| `password_changed_at` | 비밀번호변경일시 | timestamptz |  |  |  | 기본값 now() |
+
+### `common.business_day` — 영업일
+
+업무 기준일과 마감 상태. 영업중인 날은 항상 하루뿐이다  
+구분: transaction  
+SF=1 예상 행수: 990
+
+| 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
+|---|---|---|---|---|---|---|
+| `business_date` | 영업일자 | date |  | PK |  |  |
+| `day_status` | 영업상태 | varchar(2) |  |  |  | 01 영업중, 02 마감 |
+| `opened_at` | 개시일시 | timestamptz |  |  |  | 기본값 now() |
+| `closed_at` | 마감일시 | timestamptz | Y |  |  |  |
+| `closed_by` | 마감처리자 | varchar(30) | Y |  |  |  |
+
+### `common.business_parameter` — 업무파라미터
+
+대출 한도율, 연체이율, 청약철회 기간처럼 정책에 따라 바뀌는 업무 기준값  
+구분: reference  
+SF=1 예상 행수: 15
+
+| 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
+|---|---|---|---|---|---|---|
+| `param_code` | 파라미터코드 | varchar(40) |  | PK |  |  |
+| `effective_from` | 적용시작일 | date |  | PK |  |  |
+| `effective_to` | 적용종료일 | date | Y |  |  |  |
+| `param_name` | 파라미터명 | varchar(100) |  |  |  |  |
+| `param_value` | 값 | numeric(18,4) |  |  |  |  |
+| `unit` | 단위 | varchar(10) | Y |  |  |  |
+| `description` | 설명 | varchar(500) | Y |  |  |  |
 
 ## customer (고객)
 
@@ -143,7 +188,7 @@ SF=1 예상 행수: 583,000
 | `created_at` | 생성일시 | timestamptz |  |  |  | 기본값 now() |
 | `updated_at` | 수정일시 | timestamptz |  |  |  | 기본값 now() |
 
-참조하는 테이블: `customer.customer_address.customer_id`, `customer.customer_contact.customer_id`, `customer.customer_consent.customer_id`, `customer.corporate_customer.customer_id`, `customer.customer_relation.customer_id`, `customer.customer_relation.related_customer_id`, `customer.customer_change_history.customer_id`(논리), `underwriting.application.policyholder_customer_id`, `underwriting.application.insured_customer_id`, `underwriting.health_disclosure.insured_customer_id`, `underwriting.medical_exam.insured_customer_id`, `policy.policy.policyholder_customer_id`, `policy.policy.insured_customer_id`, `policy.policy_party.customer_id`, `billing.payment_account.customer_id`, `claim.claim.insured_customer_id`, `claim.claim.claimant_customer_id`, `claim.claim_payment.payee_customer_id`(논리), `service.contact_history.customer_id`(논리), `service.complaint.customer_id`, `audit.audit_log.customer_id`(논리), `audit.personal_data_access_log.customer_id`(논리)
+참조하는 테이블: `customer.customer_address.customer_id`, `customer.customer_contact.customer_id`, `customer.customer_consent.customer_id`, `customer.corporate_customer.customer_id`, `customer.customer_relation.customer_id`, `customer.customer_relation.related_customer_id`, `customer.customer_change_history.customer_id`(논리), `underwriting.application.policyholder_customer_id`, `underwriting.application.insured_customer_id`, `underwriting.health_disclosure.insured_customer_id`, `underwriting.medical_exam.insured_customer_id`, `underwriting.application_party.customer_id`, `policy.policy.policyholder_customer_id`, `policy.policy.insured_customer_id`, `policy.policy_party.customer_id`, `policy.certificate_issue.customer_id`, `billing.payment_account.customer_id`, `billing.payment_transaction.customer_id`, `claim.claim.insured_customer_id`, `claim.claim.claimant_customer_id`, `claim.claim_payment.payee_customer_id`(논리), `service.contact_history.customer_id`(논리), `service.complaint.customer_id`, `audit.audit_log.customer_id`(논리), `audit.personal_data_access_log.customer_id`(논리), `digital.online_account.customer_id`, `digital.identity_verification.customer_id`, `digital.premium_quote.customer_id`, `digital.application_draft.customer_id`, `digital.electronic_signature.customer_id`, `digital.inquiry.customer_id`, `digital.notification.customer_id`
 
 ### `customer.customer_address` — 고객주소
 
@@ -169,7 +214,7 @@ SF=1 예상 행수: 734,000
 
 휴대폰/전화/이메일 연락처  
 구분: master  
-SF=1 예상 행수: 1,080,000
+SF=1 예상 행수: 1,150,000
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
@@ -220,7 +265,7 @@ SF=1 예상 행수: 11,700
 
 고객 간 가족/법정대리 관계  
 구분: master  
-SF=1 예상 행수: 340,000
+SF=1 예상 행수: 554,000
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
@@ -255,7 +300,7 @@ SF=1 예상 행수: 1,190,000
 
 판매 상품 마스터(종신·정기·건강·암·연금·저축·변액·어린이·실손 등)  
 구분: reference  
-SF=1 예상 행수: 31
+SF=1 예상 행수: 36
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
@@ -275,13 +320,13 @@ SF=1 예상 행수: 31
 | `description` | 상품설명 | varchar(1000) | Y |  |  |  |
 | `created_at` | 생성일시 | timestamptz |  |  |  | 기본값 now() |
 
-참조하는 테이블: `product.product_version.product_id`, `product.underwriting_rule.product_id`, `underwriting.application.product_id`, `policy.policy.product_id`, `commission.commission_rate.product_id`, `accounting.ifrs17_contract_group.product_id`, `accounting.reserve_snapshot.product_id`(논리)
+참조하는 테이블: `product.product_version.product_id`, `product.underwriting_rule.product_id`, `underwriting.application.product_id`, `policy.policy.product_id`, `commission.commission_rate.product_id`, `accounting.ifrs17_contract_group.product_id`, `accounting.reserve_snapshot.product_id`(논리), `digital.premium_quote.product_id`, `digital.application_draft.product_id`, `digital.product_display.product_id`
 
 ### `product.product_version` — 상품버전
 
 상품 개정(요율·약관 변경) 버전, 금감원 신고번호 관리  
 구분: reference  
-SF=1 예상 행수: 87
+SF=1 예상 행수: 102
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
@@ -296,13 +341,13 @@ SF=1 예상 행수: 87
 | `expense_loading_rate` | 예정사업비율 | numeric(6,4) | Y |  |  |  |
 | `version_status` | 버전상태 | varchar(2) |  |  |  | 01 적용중, 02 종료 |
 
-참조하는 테이블: `product.product_coverage.product_version_id`, `product.premium_rate.product_version_id`, `product.reserve_factor.product_version_id`, `underwriting.application.product_version_id`, `policy.policy.product_version_id`
+참조하는 테이블: `product.product_coverage.product_version_id`, `product.premium_rate.product_version_id`, `product.reserve_factor.product_version_id`, `product.product_document.product_version_id`, `underwriting.application.product_version_id`, `policy.policy.product_version_id`, `digital.premium_quote.product_version_id`
 
 ### `product.coverage` — 담보(급부)
 
 주계약/특약 담보 마스터(사망·진단·수술·입원·장해·만기·연금·실손·납입면제·간병)  
 구분: reference  
-SF=1 예상 행수: 60
+SF=1 예상 행수: 61
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
@@ -316,15 +361,17 @@ SF=1 예상 행수: 60
 | `max_payment_count` | 최대지급횟수 | integer | Y |  |  |  |
 | `renewable_yn` | 갱신형여부 | char(1) |  |  |  | 기본값 'N' |
 | `renewal_cycle_years` | 갱신주기(년) | smallint | Y |  |  |  |
+| `self_pay_rate` | 자기부담률 | numeric(5,2) | Y |  |  | 실손 담보에서 고객이 부담하는 비율(%). 급여 20, 비급여 30 |
+| `self_pay_min` | 최소자기부담금 | numeric(12,0) | Y |  |  | 실손 통원 1회당 최소 공제액. 비율로 계산한 금액과 비교해 큰 쪽을 뺀다 |
 | `description` | 담보설명 | varchar(500) | Y |  |  |  |
 
-참조하는 테이블: `product.product_coverage.coverage_id`, `product.premium_rate.coverage_id`, `product.underwriting_rule.coverage_id`, `underwriting.application_coverage.coverage_id`, `underwriting.underwriting_decision.exclusion_coverage_id`, `policy.policy_coverage.coverage_id`, `claim.claim_coverage.coverage_id`
+참조하는 테이블: `product.product_coverage.coverage_id`, `product.premium_rate.coverage_id`, `product.underwriting_rule.coverage_id`, `underwriting.application_coverage.coverage_id`, `underwriting.underwriting_decision.exclusion_coverage_id`, `policy.policy_coverage.coverage_id`, `claim.claim_coverage.coverage_id`, `digital.premium_quote_coverage.coverage_id`
 
 ### `product.product_coverage` — 상품담보구성
 
 상품버전별 가입 가능 담보와 가입금액/연령 한도  
 구분: reference  
-SF=1 예상 행수: 526
+SF=1 예상 행수: 574
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
@@ -342,7 +389,7 @@ SF=1 예상 행수: 526
 
 상품버전·담보·성별·가입연령·보험기간·납입기간·흡연구분별 1,000원당 월보험료  
 구분: reference  
-SF=1 예상 행수: 299,000
+SF=1 예상 행수: 316,000
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
@@ -395,17 +442,35 @@ SF=1 예상 행수: 20
 
 ### `product.reserve_factor` — 준비금계수
 
-상품버전·납입기간·경과년도별 준비금율/해약환급률 계수  
+상품버전·보험기간·납입기간·경과년도별 준비금율/해약환급률 계수  
 구분: reference  
-SF=1 예상 행수: 24,400
+SF=1 예상 행수: 16,000
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
 | `product_version_id` | 상품버전ID | integer |  | PK,FK | `product.product_version.product_version_id` |  |
-| `payment_term` | 납입기간(년) | smallint |  | PK |  |  |
+| `insurance_term` | 보험기간(년) | smallint |  | PK |  | 999 는 종신 |
+| `payment_term` | 납입기간(년) | smallint |  | PK |  | 0 은 일시납 |
 | `policy_year` | 경과년도 | smallint |  | PK |  |  |
 | `reserve_rate` | 준비금율 | numeric(8,6) |  |  |  | 납입보험료 누계 대비 준비금 비율 |
-| `surrender_rate` | 해약환급률 | numeric(8,6) |  |  |  |  |
+| `surrender_rate` | 해약환급률 | numeric(8,6) |  |  |  | 납입보험료 누계 대비 해약환급금 비율, 해약공제 반영 |
+
+### `product.product_document` — 상품공시문서
+
+상품버전별 약관·상품요약서·사업방법서·상품설명서(상품공시실 게시)  
+구분: reference  
+SF=1 예상 행수: 408
+
+| 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
+|---|---|---|---|---|---|---|
+| `document_id` | 문서ID | integer |  | PK |  |  |
+| `product_version_id` | 상품버전ID | integer |  | FK | `product.product_version.product_version_id` |  |
+| `document_type` | 문서유형 | varchar(2) |  |  |  | 01 보험약관, 02 상품요약서, 03 사업방법서, 04 상품설명서 |
+| `document_title` | 문서제목 | varchar(200) |  |  |  |  |
+| `file_name` | 파일명 | varchar(200) |  |  |  |  |
+| `page_count` | 쪽수 | integer | Y |  |  |  |
+| `published_date` | 게시일 | date |  |  |  |  |
+| `use_yn` | 게시여부 | char(1) |  |  |  | 기본값 'Y' |
 
 ## sales (영업조직)
 
@@ -434,7 +499,7 @@ SF=1 예상 행수: 259
 
 전속FC/GA/방카/TM 등 모집인 마스터  
 구분: master  
-SF=1 예상 행수: 21,600
+SF=1 예상 행수: 20,000
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
@@ -463,7 +528,7 @@ SF=1 예상 행수: 21,600
 
 모집인의 조직 이동/소속 변경 이력  
 구분: history  
-SF=1 예상 행수: 32,000
+SF=1 예상 행수: 29,500
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
@@ -524,13 +589,13 @@ SF=1 예상 행수: 902,000
 | `created_at` | 생성일시 | timestamptz |  |  |  | 기본값 now() |
 | `updated_at` | 수정일시 | timestamptz |  |  |  | 기본값 now() |
 
-참조하는 테이블: `underwriting.application_coverage.application_id`, `underwriting.health_disclosure.application_id`, `underwriting.medical_exam.application_id`, `underwriting.underwriting_decision.application_id`, `policy.policy.application_id`
+참조하는 테이블: `underwriting.application_coverage.application_id`, `underwriting.health_disclosure.application_id`, `underwriting.medical_exam.application_id`, `underwriting.underwriting_decision.application_id`, `underwriting.application_party.application_id`, `policy.policy.application_id`, `billing.payment_transaction.application_id`, `digital.premium_quote.application_id`, `digital.application_draft.application_id`
 
 ### `underwriting.application_coverage` — 청약담보
 
 청약 시 선택한 주계약/특약 담보와 가입금액·보험료  
 구분: transaction  
-SF=1 예상 행수: 3,370,000
+SF=1 예상 행수: 2,900,000
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
@@ -546,14 +611,14 @@ SF=1 예상 행수: 3,370,000
 
 피보험자의 병력·치료·직업·흡연 등 고지 질문 답변  
 구분: transaction  
-SF=1 예상 행수: 2,530,000
+SF=1 예상 행수: 4,260,000
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
 | `disclosure_id` | 고지ID | bigint |  | PK |  |  |
 | `application_id` | 청약ID | bigint |  | FK | `underwriting.application.application_id` |  |
 | `insured_customer_id` | 피보험자고객ID | bigint |  | FK | `customer.customer.customer_id` |  |
-| `question_code` | 질문코드 | varchar(10) |  |  |  | Q01 3개월내 진단/투약, Q02 1년내 추가검사, Q03 5년내 입원/수술, Q04 5년내 10대질병, Q05 현재 복용약, Q06 흡연, Q07 음주, Q08 위험직업/취미, Q09 장애, Q10 해외체류 계획 |
+| `question_code` | 질문코드 | varchar(10) |  |  |  | Q01 3개월내 진단/투약, Q02 1년내 추가검사, Q03 5년내 입원/수술, Q04 5년내 10대질병, Q05 현재 복용약, Q06 흡연, Q07 음주, Q08 위험직업/취미, Q09 장애, Q10 해외체류 계획, Q11 키·몸무게 |
 | `answer_yn` | 답변여부 | char(1) |  |  |  |  |
 | `detail_text` | 상세내용 | varchar(500) | Y |  |  |  |
 | `disclosed_at` | 고지일시 | timestamptz |  |  |  |  |
@@ -562,7 +627,7 @@ SF=1 예상 행수: 2,530,000
 
 방문/병원 건강진단 결과(BMI는 생성 컬럼)  
 구분: transaction  
-SF=1 예상 행수: 242,000
+SF=1 예상 행수: 236,000
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
@@ -602,6 +667,41 @@ SF=1 예상 행수: 918,000
 | `applied_rule_ids` | 적용규칙ID목록 | integer[] | Y |  |  |  |
 | `decided_at` | 결정일시 | timestamptz |  |  |  |  |
 | `comments` | 심사의견 | varchar(1000) | Y |  |  |  |
+
+### `underwriting.application_party` — 청약관계자
+
+청약서에 지정한 수익자와 지정대리청구인. 계약이 성립하면 계약관계자로 옮긴다  
+구분: transaction  
+SF=1 예상 행수: 1,020,000
+
+| 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
+|---|---|---|---|---|---|---|
+| `application_party_id` | 청약관계자ID | bigint |  | PK |  |  |
+| `application_id` | 청약ID | bigint |  | FK | `underwriting.application.application_id` |  |
+| `party_role` | 관계자역할 | varchar(2) |  |  |  | 04 사망수익자, 05 만기/생존수익자, 06 지정대리청구인 |
+| `customer_id` | 고객ID | bigint | Y | FK | `customer.customer.customer_id` | 법정상속인으로 지정하면 NULL |
+| `party_name` | 관계자명 | varchar(50) |  |  |  |  |
+| `relation_to_insured` | 피보험자와의관계 | varchar(2) |  |  |  |  |
+| `beneficiary_share_rate` | 수익자지분율(%) | numeric(5,2) | Y |  |  |  |
+| `created_at` | 생성일시 | timestamptz |  |  |  | 기본값 now() |
+
+### `underwriting.disclosure_question` — 고지질문
+
+계약 전 알릴의무 질문의 원문과 안내문, 상품유형별 적용 여부  
+구분: reference  
+SF=1 예상 행수: 11
+
+| 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
+|---|---|---|---|---|---|---|
+| `question_code` | 질문코드 | varchar(10) |  | PK |  |  |
+| `question_text` | 질문내용 | varchar(500) |  |  |  |  |
+| `help_text` | 안내문 | varchar(500) | Y |  |  |  |
+| `detail_prompt` | 상세입력안내 | varchar(200) | Y |  |  | '예' 라고 답했을 때 상세 내용을 묻는 문구 |
+| `answer_type` | 답변형식 | varchar(2) |  |  |  | 01 예/아니오, 02 수치입력 |
+| `protection_yn` | 보장성적용여부 | char(1) |  |  |  | 기본값 'Y' |
+| `savings_yn` | 저축성적용여부 | char(1) |  |  |  | 기본값 'N' |
+| `sort_order` | 정렬순서 | smallint |  |  |  |  |
+| `use_yn` | 사용여부 | char(1) |  |  |  | 기본값 'Y' |
 
 ## policy (보험계약/보전)
 
@@ -649,7 +749,7 @@ SF=1 예상 행수: 814,000
 | `created_at` | 생성일시 | timestamptz |  |  |  | 기본값 now() |
 | `updated_at` | 수정일시 | timestamptz |  |  |  | 기본값 now() |
 
-참조하는 테이블: `policy.policy_party.policy_id`, `policy.policy_coverage.policy_id`, `policy.policy_status_history.policy_id`(논리), `policy.policy_change.policy_id`(논리), `policy.policy_loan.policy_id`, `policy.policy_loan_transaction.policy_id`(논리), `policy.surrender.policy_id`, `policy.reinstatement.policy_id`, `billing.payment_account.policy_id`, `billing.premium_payment.policy_id`(논리), `billing.premium_refund.policy_id`, `billing.lapse_notice.policy_id`, `claim.claim.policy_id`, `claim.claim_payment.policy_id`(논리), `commission.commission_ledger.policy_id`(논리), `reinsurance.cession.policy_id`, `reinsurance.cession_premium.policy_id`(논리), `accounting.journal_entry.policy_id`(논리), `accounting.reserve_snapshot.policy_id`(논리), `service.contact_history.policy_id`(논리), `service.complaint.policy_id`
+참조하는 테이블: `policy.policy_party.policy_id`, `policy.policy_coverage.policy_id`, `policy.policy_status_history.policy_id`(논리), `policy.policy_change.policy_id`(논리), `policy.policy_loan.policy_id`, `policy.policy_loan_transaction.policy_id`(논리), `policy.surrender.policy_id`, `policy.reinstatement.policy_id`, `policy.certificate_issue.policy_id`, `billing.payment_account.policy_id`, `billing.premium_payment.policy_id`(논리), `billing.premium_refund.policy_id`, `billing.lapse_notice.policy_id`, `billing.payment_transaction.policy_id`, `claim.claim.policy_id`, `claim.claim_payment.policy_id`(논리), `commission.commission_ledger.policy_id`(논리), `reinsurance.cession.policy_id`, `reinsurance.cession_premium.policy_id`(논리), `accounting.journal_entry.policy_id`(논리), `accounting.reserve_snapshot.policy_id`(논리), `service.contact_history.policy_id`(논리), `service.complaint.policy_id`, `digital.inquiry.policy_id`
 
 ### `policy.policy_party` — 계약관계자
 
@@ -674,7 +774,7 @@ SF=1 예상 행수: 2,640,000
 
 계약에 부가된 주계약/특약 담보별 가입금액·보험료·상태  
 구분: master  
-SF=1 예상 행수: 3,030,000
+SF=1 예상 행수: 2,620,000
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
@@ -739,7 +839,7 @@ SF=1 예상 행수: 618,000
 
 해약환급금 범위 내 약관대출 원장  
 구분: transaction  
-SF=1 예상 행수: 19,300
+SF=1 예상 행수: 18,200
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
@@ -762,7 +862,7 @@ SF=1 예상 행수: 19,300
 
 대출실행/원금상환/이자납입/상계 거래 (월별 RANGE 파티션)  
 구분: history  
-SF=1 예상 행수: 138,000  
+SF=1 예상 행수: 120,000  
 파티션: RANGE(txn_at) 월별 2019-01-01 ~ 2027-01-01 + DEFAULT
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
@@ -780,7 +880,7 @@ SF=1 예상 행수: 138,000
 
 임의해지/실효후해지/청약철회 등 계약 해지 및 해약환급금 지급  
 구분: transaction  
-SF=1 예상 행수: 217,000
+SF=1 예상 행수: 213,000
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
@@ -803,7 +903,7 @@ SF=1 예상 행수: 217,000
 
 실효 계약의 부활(연체보험료·이자 납입, 재심사)  
 구분: transaction  
-SF=1 예상 행수: 8,660
+SF=1 예상 행수: 8,080
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
@@ -817,13 +917,30 @@ SF=1 예상 행수: 8,660
 | `reinstatement_status` | 부활상태 | varchar(2) |  |  |  | 01 신청, 02 승인, 03 거절 |
 | `created_at` | 생성일시 | timestamptz |  |  |  | 기본값 now() |
 
+### `policy.certificate_issue` — 증명서발급이력
+
+보험증권·납입증명서·가입확인서 발급 내역  
+구분: transaction  
+SF=1 예상 행수: 124,000
+
+| 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
+|---|---|---|---|---|---|---|
+| `certificate_id` | 발급ID | bigint |  | PK |  |  |
+| `certificate_no` | 발급번호 | varchar(20) |  | UQ |  |  |
+| `policy_id` | 계약ID | bigint |  | FK | `policy.policy.policy_id` |  |
+| `customer_id` | 신청고객ID | bigint |  | FK | `customer.customer.customer_id` |  |
+| `certificate_type` | 증명서유형 | varchar(2) |  |  |  | 01 보험증권, 02 보험료납입증명서, 03 보험가입확인서, 04 해약환급금확인서 |
+| `target_year` | 대상연도 | smallint | Y |  |  | 납입증명서의 납입연도 |
+| `issue_channel` | 발급채널 | varchar(2) |  |  |  | 01 콜센터, 02 모바일앱, 03 홈페이지, 04 지점, 05 설계사 |
+| `issued_at` | 발급일시 | timestamptz |  |  |  |  |
+
 ## billing (수납)
 
 ### `billing.payment_account` — 납입계좌
 
 자동이체 계좌/신용카드 등 보험료 결제수단(마스킹 저장)  
 구분: master  
-SF=1 예상 행수: 733,000
+SF=1 예상 행수: 766,000
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
@@ -846,7 +963,7 @@ SF=1 예상 행수: 733,000
 
 계약별 회차(납입기일) 단위 수납 원장 — 수납/미납/면제/유예 (월별 RANGE 파티션, 최대 볼륨)  
 구분: history  
-SF=1 예상 행수: 10,900,000  
+SF=1 예상 행수: 10,300,000  
 파티션: RANGE(due_date) 월별 2024-01-01 ~ 2027-01-01 + DEFAULT
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
@@ -871,7 +988,7 @@ SF=1 예상 행수: 10,900,000
 
 과납/청약철회/무효 등에 따른 보험료 환급  
 구분: transaction  
-SF=1 예상 행수: 31,500
+SF=1 예상 행수: 31,100
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
@@ -890,7 +1007,7 @@ SF=1 예상 행수: 31,500
 
 미납 계약에 대한 납입안내·최고(독촉)·실효예고·실효통지 발송 이력  
 구분: transaction  
-SF=1 예상 행수: 378,000
+SF=1 예상 행수: 372,000
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
@@ -903,13 +1020,38 @@ SF=1 예상 행수: 378,000
 | `unpaid_installments` | 미납회차수 | smallint |  |  |  |  |
 | `unpaid_amount` | 미납금액 | numeric(15,0) |  |  |  |  |
 
+### `billing.payment_transaction` — 온라인결제거래
+
+홈페이지·앱에서 실시간으로 처리한 결제의 승인·실패 내역  
+구분: transaction  
+SF=1 예상 행수: 349,000
+
+| 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
+|---|---|---|---|---|---|---|
+| `payment_txn_id` | 결제거래ID | bigint |  | PK |  |  |
+| `txn_no` | 결제번호 | varchar(24) |  | UQ |  |  |
+| `customer_id` | 고객ID | bigint |  | FK | `customer.customer.customer_id` |  |
+| `policy_id` | 계약ID | bigint | Y | FK | `policy.policy.policy_id` |  |
+| `application_id` | 청약ID | bigint | Y | FK | `underwriting.application.application_id` |  |
+| `payment_purpose` | 결제목적 | varchar(2) |  |  |  | 01 초회보험료, 02 계속보험료, 03 부활보험료, 04 약관대출상환 |
+| `payment_method` | 결제수단 | varchar(2) |  |  |  | 01 계좌이체, 02 신용카드, 03 간편결제 |
+| `bank_code` | 은행/카드사코드 | varchar(3) | Y |  |  |  |
+| `account_no_masked` | 계좌/카드번호마스킹 | varchar(30) | Y |  |  |  |
+| `amount` | 결제금액 | numeric(15,0) |  |  |  |  |
+| `txn_status` | 거래상태 | varchar(2) |  |  |  | 01 승인, 02 실패, 03 취소 |
+| `approval_no` | 승인번호 | varchar(20) | Y |  |  |  |
+| `result_message` | 결과메시지 | varchar(200) | Y |  |  |  |
+| `access_channel` | 접속채널 | varchar(2) |  |  |  | 01 PC웹, 02 모바일웹, 03 모바일앱 |
+| `requested_at` | 요청일시 | timestamptz |  |  |  |  |
+| `approved_at` | 승인일시 | timestamptz | Y |  |  |  |
+
 ## claim (보험금지급)
 
 ### `claim.claim` — 보험금청구(사고접수)
 
 사망/진단/수술/입원/장해/만기/연금 등 보험금 청구 접수 및 처리상태  
 구분: transaction  
-SF=1 예상 행수: 109,000
+SF=1 예상 행수: 112,000
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
@@ -924,7 +1066,7 @@ SF=1 예상 행수: 109,000
 | `diagnosis_code` | 진단코드(KCD) | varchar(10) | Y |  |  |  |
 | `hospital_name` | 병원명 | varchar(100) | Y |  |  |  |
 | `receipt_date` | 접수일 | date |  |  |  |  |
-| `receipt_channel` | 접수채널 | varchar(2) |  |  |  | 01 모바일앱, 02 콜센터, 03 방문, 04 팩스/우편, 05 설계사 |
+| `receipt_channel` | 접수채널 | varchar(2) |  |  |  | 01 모바일앱, 02 콜센터, 03 방문, 04 팩스/우편, 05 설계사, 06 홈페이지 |
 | `claimed_amount` | 청구금액 | numeric(15,0) |  |  |  |  |
 | `approved_amount` | 승인금액 | numeric(15,0) | Y |  |  |  |
 | `paid_amount` | 지급금액 | numeric(15,0) | Y |  |  |  |
@@ -932,6 +1074,9 @@ SF=1 예상 행수: 109,000
 | `decision_date` | 결정일 | date | Y |  |  |  |
 | `adjuster_user_id` | 보상담당자ID | varchar(30) | Y | FK | `common.app_user.user_id` |  |
 | `fraud_suspicion_yn` | 사기의심여부 | char(1) |  |  |  | 기본값 'N' |
+| `accident_detail` | 사고내용 | varchar(500) | Y |  |  | 청구인이 적은 사고·진단 경위 |
+| `payout_bank_code` | 수령은행코드 | varchar(3) | Y |  |  |  |
+| `payout_account_no_masked` | 수령계좌번호마스킹 | varchar(30) | Y |  |  |  |
 | `created_at` | 생성일시 | timestamptz |  |  |  | 기본값 now() |
 | `updated_at` | 수정일시 | timestamptz |  |  |  | 기본값 now() |
 
@@ -941,7 +1086,7 @@ SF=1 예상 행수: 109,000
 
 청구 건의 담보별 청구/사정/승인 금액 및 면부책 판단  
 구분: transaction  
-SF=1 예상 행수: 112,000
+SF=1 예상 행수: 115,000
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
@@ -949,6 +1094,7 @@ SF=1 예상 행수: 112,000
 | `claim_id` | 청구ID | bigint |  | FK | `claim.claim.claim_id` |  |
 | `policy_coverage_id` | 계약담보ID | bigint |  | FK | `policy.policy_coverage.policy_coverage_id` |  |
 | `coverage_id` | 담보ID | integer |  | FK | `product.coverage.coverage_id` |  |
+| `medical_expense` | 본인부담의료비 | numeric(15,0) | Y |  |  | 실손 담보만. 영수증에서 고객이 실제로 낸 금액. 자기부담금을 빼면 청구금액이 된다 |
 | `claimed_amount` | 청구금액 | numeric(15,0) |  |  |  |  |
 | `assessed_amount` | 사정금액 | numeric(15,0) | Y |  |  |  |
 | `approved_amount` | 승인금액 | numeric(15,0) | Y |  |  |  |
@@ -959,7 +1105,7 @@ SF=1 예상 행수: 112,000
 
 청구서/진단서/영수증/사망진단서 등 접수 서류 메타데이터  
 구분: transaction  
-SF=1 예상 행수: 472,000
+SF=1 예상 행수: 489,000
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
@@ -977,7 +1123,7 @@ SF=1 예상 행수: 472,000
 
 자동/심사자/의료자문/손해사정 단계별 심사 결과  
 구분: transaction  
-SF=1 예상 행수: 116,000
+SF=1 예상 행수: 120,000
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
@@ -996,7 +1142,7 @@ SF=1 예상 행수: 116,000
 
 현장/의료기록/특별(SIU) 조사 결과  
 구분: transaction  
-SF=1 예상 행수: 4,320
+SF=1 예상 행수: 4,490
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
@@ -1014,7 +1160,7 @@ SF=1 예상 행수: 4,320
 
 보험금/가지급금/지연이자/환수 지급 트랜잭션 (월별 RANGE 파티션)  
 구분: history  
-SF=1 예상 행수: 106,000  
+SF=1 예상 행수: 110,000  
 파티션: RANGE(paid_at) 월별 2019-01-01 ~ 2027-01-01 + DEFAULT
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
@@ -1039,7 +1185,7 @@ SF=1 예상 행수: 106,000
 
 상품·채널·수수료유형·경과년도별 모집수수료율  
 구분: reference  
-SF=1 예상 행수: 930
+SF=1 예상 행수: 900
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
@@ -1056,7 +1202,7 @@ SF=1 예상 행수: 930
 
 모집인·계약·정산월별 수수료 계산/확정/지급/환수 원장 (월별 RANGE 파티션)  
 구분: history  
-SF=1 예상 행수: 6,820,000  
+SF=1 예상 행수: 4,210,000  
 파티션: RANGE(settlement_month) 월별 2024-01-01 ~ 2027-01-01 + DEFAULT
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
@@ -1122,7 +1268,7 @@ SF=1 예상 행수: 12
 
 보유한도 초과 계약담보의 재보험 출재 내역  
 구분: transaction  
-SF=1 예상 행수: 168,000
+SF=1 예상 행수: 160,000
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
@@ -1142,7 +1288,7 @@ SF=1 예상 행수: 168,000
 
 출재건별 분기 정산(출재보험료, 출재수수료, 재보험금 회수) (월별 RANGE 파티션)  
 구분: history  
-SF=1 예상 행수: 859,000  
+SF=1 예상 행수: 915,000  
 파티션: RANGE(settlement_month) 월별 2024-01-01 ~ 2027-01-01 + DEFAULT
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
@@ -1180,7 +1326,7 @@ SF=1 예상 행수: 57
 
 상품·발행연도(코호트)·수익성 구분별 보험계약 집합 및 측정모형  
 구분: reference  
-SF=1 예상 행수: 248
+SF=1 예상 행수: 284
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
@@ -1198,7 +1344,7 @@ SF=1 예상 행수: 248
 
 수납/지급/수수료/재보험/계리 소스별 분개 라인 (월별 RANGE 파티션)  
 구분: history  
-SF=1 예상 행수: 2,500,000  
+SF=1 예상 행수: 2,530,000  
 파티션: RANGE(entry_date) 월별 2024-01-01 ~ 2027-01-01 + DEFAULT
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
@@ -1223,7 +1369,7 @@ SF=1 예상 행수: 2,500,000
 
 계약별 월말 보험료적립금/미경과보험료/지급준비금/해약환급금 및 IFRS17 BEL·RA·CSM (월별 RANGE 파티션)  
 구분: history  
-SF=1 예상 행수: 2,910,000  
+SF=1 예상 행수: 2,870,000  
 파티션: RANGE(snapshot_date) 월별 2025-01-01 ~ 2027-01-01 + DEFAULT
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
@@ -1248,7 +1394,7 @@ SF=1 예상 행수: 2,910,000
 
 콜센터/챗봇/앱/방문 상담 이력 (월별 RANGE + 고객ID HASH 2단계 파티션)  
 구분: history  
-SF=1 예상 행수: 1,730,000  
+SF=1 예상 행수: 1,790,000  
 파티션: RANGE(contact_at) 월별 2024-01-01 ~ 2027-01-01 + HASH(customer_id) x4 + DEFAULT
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
@@ -1257,7 +1403,7 @@ SF=1 예상 행수: 1,730,000
 | `customer_id` | 고객ID | bigint |  | PK | `customer.customer.customer_id (논리)` |  |
 | `policy_id` | 계약ID | bigint | Y |  | `policy.policy.policy_id (논리)` |  |
 | `contact_at` | 상담일시 | timestamptz |  | PK |  |  |
-| `channel_code` | 상담채널 | varchar(2) |  |  |  | 01 콜센터인바운드, 02 콜센터아웃바운드, 03 챗봇, 04 채팅상담, 05 방문(고객플라자), 06 모바일앱, 07 이메일, 08 설계사 |
+| `channel_code` | 상담채널 | varchar(2) |  |  |  | 01 콜센터인바운드, 02 콜센터아웃바운드, 03 챗봇, 04 채팅상담, 05 방문(고객플라자), 06 모바일앱, 07 이메일, 08 설계사, 09 홈페이지(1:1문의) |
 | `contact_category` | 상담유형 | varchar(2) |  |  |  | 01 계약조회, 02 보험료납입/이체, 03 보험금청구, 04 계약변경, 05 해지/환급금, 06 대출, 07 상품문의, 08 불만/민원, 09 주소/연락처변경, 10 증명서발급 |
 | `contact_summary` | 상담요약 | varchar(500) | Y |  |  |  |
 | `handled_by` | 상담원ID | varchar(30) | Y |  |  |  |
@@ -1269,7 +1415,7 @@ SF=1 예상 행수: 1,730,000
 
 자체/금감원/소비자원 접수 민원 및 처리 결과  
 구분: transaction  
-SF=1 예상 행수: 17,800
+SF=1 예상 행수: 18,200
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
 |---|---|---|---|---|---|---|
@@ -1319,7 +1465,7 @@ SF=1 예상 행수: 2,380,000
 
 개인(신용)정보 조회/다운로드/출력 접근기록 — 법정 보관 (월별 RANGE 파티션)  
 구분: history  
-SF=1 예상 행수: 1,730,000  
+SF=1 예상 행수: 1,750,000  
 파티션: RANGE(accessed_at) 월별 2024-01-01 ~ 2027-01-01 + DEFAULT
 
 | 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
@@ -1333,3 +1479,240 @@ SF=1 예상 행수: 1,730,000
 | `menu_code` | 메뉴코드 | varchar(30) | Y |  |  |  |
 | `client_ip` | 클라이언트IP | inet | Y |  |  |  |
 | `record_count` | 조회건수 | integer |  |  |  | 기본값 1 |
+
+## digital (디지털채널)
+
+### `digital.online_account` — 온라인회원
+
+홈페이지·앱 로그인 계정. 고객 한 명이 계정 하나를 갖는다  
+구분: master  
+SF=1 예상 행수: 269,000
+
+| 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
+|---|---|---|---|---|---|---|
+| `account_id` | 회원ID | bigint |  | PK |  |  |
+| `customer_id` | 고객ID | bigint |  | UQ,FK | `customer.customer.customer_id` |  |
+| `login_id` | 로그인ID | varchar(30) |  | UQ |  | 소문자로 저장 |
+| `password_hash` | 비밀번호해시 | varchar(200) | Y |  |  | Argon2id PHC 문자열. NULL 이면 비밀번호 로그인 불가(생성 데이터) |
+| `account_status` | 계정상태 | varchar(2) |  |  |  | 01 정상, 02 잠금, 03 휴면, 04 탈퇴 기본값 '01' |
+| `join_channel` | 가입채널 | varchar(2) |  |  |  | 01 PC웹, 02 모바일웹, 03 모바일앱 |
+| `joined_at` | 가입일시 | timestamptz |  |  |  |  |
+| `last_login_at` | 최종로그인일시 | timestamptz | Y |  |  |  |
+| `login_fail_count` | 연속로그인실패횟수 | smallint |  |  |  | 기본값 0 |
+| `locked_until` | 잠금해제일시 | timestamptz | Y |  |  |  |
+| `password_changed_at` | 비밀번호변경일시 | timestamptz | Y |  |  |  |
+| `withdrawn_at` | 탈퇴일시 | timestamptz | Y |  |  |  |
+
+참조하는 테이블: `digital.login_history.account_id`(논리), `digital.web_session.account_id`
+
+### `digital.login_history` — 로그인이력
+
+온라인회원 로그인 시도 결과 (월별 RANGE 파티션)  
+구분: history  
+SF=1 예상 행수: 1,580,000  
+파티션: RANGE(logged_in_at) 월별 2024-01-01 ~ 2027-01-01 + DEFAULT
+
+| 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
+|---|---|---|---|---|---|---|
+| `login_history_id` | 로그인이력ID | bigint |  | PK |  |  |
+| `account_id` | 회원ID | bigint |  |  | `digital.online_account.account_id (논리)` |  |
+| `logged_in_at` | 로그인일시 | timestamptz |  | PK |  |  |
+| `login_method` | 로그인방법 | varchar(2) |  |  |  | 01 아이디·비밀번호, 02 간편비밀번호, 03 생체인증, 04 간편인증서, 05 체험 로그인 |
+| `access_channel` | 접속채널 | varchar(2) |  |  |  | 01 PC웹, 02 모바일웹, 03 모바일앱 |
+| `result_code` | 결과코드 | varchar(2) |  |  |  | 00 성공, 01 비밀번호 불일치, 02 계정 잠김 |
+| `client_ip` | 클라이언트IP | inet | Y |  |  |  |
+
+### `digital.web_session` — 웹세션
+
+고객·직원 로그인 세션. 쿠키의 토큰은 저장하지 않고 해시만 보관한다  
+구분: transaction  
+SF=1 예상 행수: 0
+
+| 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
+|---|---|---|---|---|---|---|
+| `token_hash` | 토큰해시 | varchar(64) |  | PK |  | SHA-256 |
+| `user_type` | 이용자구분 | varchar(2) |  |  |  | 01 고객, 02 직원 |
+| `account_id` | 회원ID | bigint | Y | FK | `digital.online_account.account_id` |  |
+| `user_id` | 사용자ID | varchar(30) | Y | FK | `common.app_user.user_id` |  |
+| `created_at` | 생성일시 | timestamptz |  |  |  | 기본값 now() |
+| `last_seen_at` | 최종이용일시 | timestamptz |  |  |  | 기본값 now() |
+| `expires_at` | 만료일시 | timestamptz |  |  |  |  |
+| `client_ip` | 클라이언트IP | inet | Y |  |  |  |
+
+### `digital.identity_verification` — 본인인증이력
+
+회원가입·청약·보험금청구 등에서 수행한 본인인증 결과  
+구분: transaction  
+SF=1 예상 행수: 387,000
+
+| 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
+|---|---|---|---|---|---|---|
+| `verification_id` | 본인인증ID | bigint |  | PK |  |  |
+| `customer_id` | 고객ID | bigint |  | FK | `customer.customer.customer_id` |  |
+| `purpose_code` | 인증목적 | varchar(2) |  |  |  | 01 회원가입, 02 보험청약, 03 보험금청구, 04 계약변경, 05 대출·해지 |
+| `method_code` | 인증수단 | varchar(2) |  |  |  | 01 휴대폰, 02 공동인증서, 03 간편인증서 |
+| `result_code` | 인증결과 | varchar(2) |  |  |  | 01 성공, 02 실패 |
+| `verified_at` | 인증일시 | timestamptz |  |  |  |  |
+
+### `digital.premium_quote` — 보험료설계
+
+보험료 계산 결과. 저장하거나 청약으로 이어진 설계를 추적한다(최근 12개월 보관)  
+구분: transaction  
+SF=1 예상 행수: 511,000
+
+| 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
+|---|---|---|---|---|---|---|
+| `quote_id` | 설계ID | bigint |  | PK |  |  |
+| `customer_id` | 고객ID | bigint | Y | FK | `customer.customer.customer_id` | 비회원 계산이면 NULL |
+| `product_id` | 상품ID | integer |  | FK | `product.product.product_id` |  |
+| `product_version_id` | 상품버전ID | integer |  | FK | `product.product_version.product_version_id` |  |
+| `quoted_at` | 설계일시 | timestamptz |  |  |  |  |
+| `access_channel` | 접속채널 | varchar(2) |  |  |  | 01 PC웹, 02 모바일웹, 03 모바일앱 |
+| `insured_birth_date` | 피보험자생년월일 | date |  |  |  |  |
+| `gender` | 성별 | char(1) |  |  |  |  |
+| `smoker_yn` | 흡연여부 | char(1) |  |  |  |  |
+| `insurance_term` | 보험기간(년) | smallint |  |  |  |  |
+| `payment_term` | 납입기간(년) | smallint |  |  |  |  |
+| `payment_frequency` | 납입주기 | varchar(2) |  |  |  |  |
+| `main_sum_assured` | 주계약가입금액 | numeric(15,0) |  |  |  |  |
+| `total_premium` | 합계보험료 | numeric(15,0) |  |  |  |  |
+| `quote_status` | 설계상태 | varchar(2) |  |  |  | 01 계산, 02 저장, 03 청약전환, 04 만료 |
+| `application_id` | 전환청약ID | bigint | Y | FK | `underwriting.application.application_id` |  |
+
+참조하는 테이블: `digital.premium_quote_coverage.quote_id`, `digital.application_draft.quote_id`
+
+### `digital.premium_quote_coverage` — 보험료설계담보
+
+설계에 담은 담보별 가입금액과 보험료  
+구분: transaction  
+SF=1 예상 행수: 1,100,000
+
+| 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
+|---|---|---|---|---|---|---|
+| `quote_id` | 설계ID | bigint |  | PK,FK | `digital.premium_quote.quote_id` |  |
+| `coverage_id` | 담보ID | integer |  | PK,FK | `product.coverage.coverage_id` |  |
+| `sum_assured` | 가입금액 | numeric(15,0) |  |  |  |  |
+| `premium` | 보험료 | numeric(12,0) |  |  |  |  |
+
+### `digital.application_draft` — 온라인청약진행
+
+온라인 청약서 작성 단계와 임시저장 내용. 제출·만료되면 입력값을 지운다  
+구분: transaction  
+SF=1 예상 행수: 186,000
+
+| 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
+|---|---|---|---|---|---|---|
+| `draft_id` | 청약진행ID | bigint |  | PK |  |  |
+| `draft_key` | 진행키 | uuid |  | UQ |  | 주소에 쓰는 추측할 수 없는 값 기본값 gen_random_uuid() |
+| `customer_id` | 고객ID | bigint |  | FK | `customer.customer.customer_id` |  |
+| `product_id` | 상품ID | integer |  | FK | `product.product.product_id` |  |
+| `quote_id` | 설계ID | bigint | Y | FK | `digital.premium_quote.quote_id` |  |
+| `application_id` | 청약ID | bigint | Y | FK | `underwriting.application.application_id` |  |
+| `current_step` | 진행단계 | smallint |  |  |  | 1 가입자정보, 2 계약전알릴의무, 3 약관·서명, 4 심사결과, 5 초회보험료, 6 가입완료 |
+| `draft_status` | 진행상태 | varchar(2) |  |  |  | 01 작성중, 02 제출완료, 03 중단 |
+| `access_channel` | 접속채널 | varchar(2) |  |  |  | 01 PC웹, 02 모바일웹, 03 모바일앱 |
+| `form_data` | 입력값 | jsonb | Y |  |  | 건강정보가 들어 있어 제출·중단 시 NULL 로 비운다 |
+| `started_at` | 시작일시 | timestamptz |  |  |  |  |
+| `updated_at` | 수정일시 | timestamptz |  |  |  |  |
+| `expires_at` | 만료일시 | timestamptz |  |  |  |  |
+
+### `digital.electronic_signature` — 전자서명
+
+온라인 청약·보전·청구 서류의 전자서명 기록  
+구분: transaction  
+SF=1 예상 행수: 758,000
+
+| 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
+|---|---|---|---|---|---|---|
+| `signature_id` | 전자서명ID | bigint |  | PK |  |  |
+| `customer_id` | 서명고객ID | bigint |  | FK | `customer.customer.customer_id` |  |
+| `document_type` | 서명문서 | varchar(2) |  |  |  | 01 청약서, 02 계약전알릴의무 확인, 03 상품설명서 확인, 04 약관 수령, 05 보전신청서, 06 보험금청구서, 07 대출약정서, 08 해지신청서 |
+| `target_type` | 대상구분 | varchar(20) |  |  |  | APPLICATION, POLICY, CLAIM, LOAN |
+| `target_id` | 대상ID | bigint |  |  |  |  |
+| `document_hash` | 문서해시 | varchar(64) |  |  |  | 서명 당시 문서 내용의 SHA-256 |
+| `signed_at` | 서명일시 | timestamptz |  |  |  |  |
+| `client_ip` | 클라이언트IP | inet | Y |  |  |  |
+
+### `digital.inquiry` — 1:1문의
+
+홈페이지·앱으로 접수한 고객 문의와 답변  
+구분: transaction  
+SF=1 예상 행수: 43,300
+
+| 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
+|---|---|---|---|---|---|---|
+| `inquiry_id` | 문의ID | bigint |  | PK |  |  |
+| `customer_id` | 고객ID | bigint |  | FK | `customer.customer.customer_id` |  |
+| `policy_id` | 계약ID | bigint | Y | FK | `policy.policy.policy_id` |  |
+| `inquiry_category` | 문의유형 | varchar(2) |  |  |  | 공통코드 CONTACT_CATEGORY |
+| `title` | 제목 | varchar(100) |  |  |  |  |
+| `content` | 문의내용 | varchar(2000) |  |  |  |  |
+| `inquiry_status` | 처리상태 | varchar(2) |  |  |  | 01 접수, 02 답변완료 |
+| `inquired_at` | 문의일시 | timestamptz |  |  |  |  |
+| `answer` | 답변내용 | varchar(2000) | Y |  |  |  |
+| `answered_by` | 답변자ID | varchar(30) | Y | FK | `common.app_user.user_id` |  |
+| `answered_at` | 답변일시 | timestamptz | Y |  |  |  |
+
+### `digital.notification` — 알림
+
+회원에게 보낸 업무 알림(최근 90일 보관)  
+구분: transaction  
+SF=1 예상 행수: 894,000
+
+| 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
+|---|---|---|---|---|---|---|
+| `notification_id` | 알림ID | bigint |  | PK |  |  |
+| `customer_id` | 고객ID | bigint |  | FK | `customer.customer.customer_id` |  |
+| `notification_type` | 알림유형 | varchar(2) |  |  |  | 01 청약, 02 납입, 03 보험금, 04 계약관리, 05 문의답변 |
+| `title` | 제목 | varchar(100) |  |  |  |  |
+| `body` | 내용 | varchar(500) |  |  |  |  |
+| `link_path` | 연결화면 | varchar(200) | Y |  |  |  |
+| `sent_at` | 발송일시 | timestamptz |  |  |  |  |
+| `read_at` | 확인일시 | timestamptz | Y |  |  |  |
+
+### `digital.notice` — 공지사항
+
+홈페이지 공지  
+구분: reference  
+SF=1 예상 행수: 8
+
+| 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
+|---|---|---|---|---|---|---|
+| `notice_id` | 공지ID | integer |  | PK |  |  |
+| `notice_category` | 공지유형 | varchar(2) |  |  |  | 01 안내, 02 상품, 03 시스템, 04 소비자보호 |
+| `title` | 제목 | varchar(200) |  |  |  |  |
+| `content` | 내용 | varchar(4000) |  |  |  |  |
+| `published_date` | 게시일 | date |  |  |  |  |
+| `pinned_yn` | 상단고정여부 | char(1) |  |  |  | 기본값 'N' |
+| `use_yn` | 게시여부 | char(1) |  |  |  | 기본값 'Y' |
+
+### `digital.faq` — 자주묻는질문
+
+고객센터 FAQ  
+구분: reference  
+SF=1 예상 행수: 23
+
+| 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
+|---|---|---|---|---|---|---|
+| `faq_id` | FAQ ID | integer |  | PK |  |  |
+| `faq_category` | 문의유형 | varchar(2) |  |  |  | 공통코드 CONTACT_CATEGORY |
+| `question` | 질문 | varchar(200) |  |  |  |  |
+| `answer` | 답변 | varchar(2000) |  |  |  |  |
+| `sort_order` | 정렬순서 | smallint |  |  |  |  |
+| `use_yn` | 게시여부 | char(1) |  |  |  | 기본값 'Y' |
+
+### `digital.product_display` — 온라인상품전시
+
+온라인에서 가입할 수 있는 상품과 전시 문구  
+구분: reference  
+SF=1 예상 행수: 8
+
+| 컬럼 | 한글명 | 타입 | NULL | 키 | 참조 | 설명 |
+|---|---|---|---|---|---|---|
+| `product_id` | 상품ID | integer |  | PK,FK | `product.product.product_id` |  |
+| `display_name` | 전시명 | varchar(50) |  |  |  | (무) 표기를 뺀 짧은 이름 |
+| `headline` | 대표문구 | varchar(100) |  |  |  |  |
+| `summary` | 요약설명 | varchar(300) |  |  |  |  |
+| `key_points` | 핵심보장 | text[] |  |  |  |  |
+| `sort_order` | 정렬순서 | smallint |  |  |  |  |
+| `use_yn` | 전시여부 | char(1) |  |  |  | 기본값 'Y' |

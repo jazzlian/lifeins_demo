@@ -1,0 +1,7 @@
+{% extends "layout.html" %}
+{% block body %}
+{% include "my/menu.html" %}
+<div class="section-head"><h1>알림</h1>{% if !items.is_empty() %}<form method="post" action="/my/notifications"><button class="btn quiet small">모두 읽음으로</button></form>{% endif %}</div>
+{% if items.is_empty() %}<div class="empty"><p>받은 알림이 없습니다. 보험료 납입과 심사 결과를 여기로 알려 드립니다.</p></div>{% else %}
+<ul class="linked">{% for n in items %}<li><a href="/my/notifications/{{ n.notification_id }}"><span><span{% if n.unread %} class="unread"{% endif %}>{{ n.title }}{% if n.unread %} <span class="badge">새 알림</span>{% endif %}</span><br><span class="small muted">{{ n.body }}</span></span><time>{{ n.sent_at|time }}</time></a></li>{% endfor %}</ul>{% endif %}
+{% endblock %}

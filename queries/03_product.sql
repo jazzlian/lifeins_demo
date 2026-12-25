@@ -89,7 +89,8 @@ SELECT f.policy_year AS 경과연도,
 FROM product.reserve_factor f
 JOIN product.product_version v ON v.product_version_id = f.product_version_id AND v.version_status = '01'
 JOIN product.product p ON p.product_id = v.product_id
-WHERE p.product_code IN ('WL001','WL002','SV001') AND f.payment_term = 20 AND f.policy_year IN (1,2,3,5,7,10,15,20,30)
+WHERE p.product_code IN ('WL001','WL002','SV001') AND f.payment_term = CASE p.product_code WHEN 'SV001' THEN 10 ELSE 20 END
+  AND f.insurance_term IN (10, 999) AND f.policy_year IN (1,2,3,5,7,10,15,20,30)
 GROUP BY f.policy_year ORDER BY f.policy_year;
 
 -- [03-07] 연령별 위험률

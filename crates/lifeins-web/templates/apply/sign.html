@@ -1,0 +1,37 @@
+{% extends "layout.html" %}{% import "macros.html" as m %}
+{% block body %}
+{% let step = 3 %}{% include "apply/steps.html" %}
+<div class="page-head"><h1>내용을 확인하고 서명해 주세요</h1><p>서명하면 바로 심사합니다. 이때까지는 보험료를 내지 않습니다.</p></div>
+{% if let Some(e) = error %}<p class="note bad" role="alert">{{ e }}</p>{% endif %}
+{% if let Some(r) = repriced %}<p class="note">{{ r }}</p>{% endif %}
+<div class="apply spaced">
+<form method="post" action="/apply/{{ key }}/sign" class="stack-lg">
+  <div>
+    <div class="section-head"><h2>읽어 보세요</h2></div>
+    <ul class="linked">
+      <li><a href="/disclosure/{{ product.product_code }}" target="_blank"><span>{{ product.display_name }} 상품요약서</span><span class="side">새 창</span></a></li>
+      {% for d in documents %}{% if d.document_type != "02" %}<li class="plain"><span>{{ d.document_title }}</span><span class="side">{% if let Some(n) = d.page_count %}{{ n }}쪽{% endif %}</span></li>{% endif %}{% endfor %}
+    </ul>
+    <p class="small muted">체험용이라 약관 파일은 없습니다. 보장 내용과 조건은 상품요약서에 모두 있습니다.</p>
+  </div>
+  <div>
+    <div class="section-head"><h2>알려 주신 내용</h2></div>
+    {% if disclosures.is_empty() %}<p>모든 질문에 ‘아니요’라고 답했습니다.</p>{% else %}<ul class="bullets">{% for d in disclosures %}<li>{{ d.0 }}<br><strong>{{ d.1 }}</strong></li>{% endfor %}</ul>{% endif %}
+    <p class="small"><a href="/apply/{{ key }}?step=2">답변 고치기</a></p>
+  </div>
+  <div class="form">
+    <div class="field"><span class="name">동의</span><div class="value">
+      <label class="pick"><input type="checkbox" data-check-all="agree_"> <strong>모두 동의합니다</strong></label>
+      <label class="pick top"><input type="checkbox" name="agree_privacy" value="Y" required> 계약을 맺고 관리하는 데 필요한 개인정보를 수집하고 이용합니다.</label>
+      <label class="pick top"><input type="checkbox" name="agree_health" value="Y" required> 심사와 보험금 지급에 건강 정보를 이용합니다.</label>
+      <label class="pick top"><input type="checkbox" name="agree_share" value="Y" required> 재보험사와 보험 관련 기관에 계약 정보를 제공합니다.</label>
+      <label class="pick top"><input type="checkbox" name="agree_edoc" value="Y" required> 증권과 약관을 전자문서로 받습니다.</label>
+      <label class="pick top"><input type="checkbox" name="agree_read" value="Y" required> 상품 설명을 읽고 이해했습니다.</label></div></div>
+    <div class="field"><label for="verify">본인인증</label><div class="value">{% call m::select("verify", verifies) %}{% endcall %}<span class="hint">체험용이라 실제로 인증하지 않습니다.</span></div></div>
+    <div class="field"><label for="signature">서명</label><div class="value"><input type="text" id="signature" name="signature" autocomplete="off" placeholder="{{ signer }}" required><span class="hint">계약자 이름 ‘{{ signer }}’을 똑같이 입력하면 서명한 것으로 처리합니다.</span></div></div>
+  </div>
+  <div class="actions"><button class="btn">서명하고 심사받기</button><a href="/apply/{{ key }}?step=2">이전 단계</a></div>
+</form>
+<aside>{% call m::paper(doc) %}{% endcall %}</aside>
+</div>
+{% endblock %}

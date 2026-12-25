@@ -1,0 +1,30 @@
+{%- macro select(fname, choices) -%}
+<select name="{{ fname }}" id="{{ fname }}">{% for o in choices %}<option value="{{ o.value }}"{% if o.selected %} selected{% endif %}>{{ o.label }}</option>{% endfor %}</select>
+{%- endmacro -%}
+
+{%- macro radios(fname, choices) -%}
+<span class="inline">{% for o in choices %}<label class="pick"><input type="radio" name="{{ fname }}" value="{{ o.value }}"{% if o.selected %} checked{% endif %} required> {{ o.label }}</label>{% endfor %}</span>
+{%- endmacro -%}
+
+{# 증권: 첫 화면 미리보기, 심사 결과, 가입완료, 증권 발급이 같은 양식을 쓴다 #}
+{%- macro paper(doc) -%}
+<article class="policy-paper" aria-label="{{ doc.title }}">
+  <header class="paper-head"><p class="paper-title">보험증권</p><p>{{ doc.number }}</p></header>
+  <dl class="paper-rows">
+    <div><dt>보험상품</dt><dd>{{ doc.product }}</dd></div>
+    <div><dt>계약자</dt><dd>{{ doc.holder }}</dd></div>
+    <div><dt>피보험자</dt><dd>{{ doc.insured }}</dd></div>
+    <div><dt>보장기간</dt><dd>{{ doc.period }}</dd></div>
+    {% if !doc.beneficiary.is_empty() %}<div><dt>수익자</dt><dd>{{ doc.beneficiary }}</dd></div>{% endif %}
+  </dl>
+  <table class="paper-lines"><caption class="visually-hidden">보장 내용</caption><tbody>
+  {% for line in doc.lines %}<tr><th scope="row">{{ line.0 }}</th><td class="num">{{ line.1 }}</td></tr>{% endfor %}
+  </tbody></table>
+  <p class="paper-total"><span>{{ doc.premium_label }}</span><strong>{{ doc.premium }}</strong></p>
+  <footer class="paper-foot">
+    <div><p class="company">클라우드브로생명보험</p><p>{{ doc.foot }}</p></div>
+    {% if doc.sealed %}<div class="seal{% if doc.pressed %} pressed{% endif %}" role="img" aria-label="클라우드브로생명보험 대표의 직인"><span>클라우드<br>브로생명<br>보험회사<br>대표의인</span></div>
+    {% else %}<div class="seal blank">가입하면<br>여기에<br>직인이<br>찍힙니다</div>{% endif %}
+  </footer>
+</article>
+{%- endmacro -%}

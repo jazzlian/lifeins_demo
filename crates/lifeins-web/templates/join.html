@@ -1,0 +1,33 @@
+{% extends "layout.html" %}{% import "macros.html" as m %}
+{% block body %}
+<div class="page-head narrow"><h1>회원가입</h1><p>실제 개인정보는 넣지 마세요. 이름과 연락처는 지어낸 값이어도 됩니다.</p></div>
+{% if let Some(e) = error %}<p class="note bad" role="alert">{{ e }}</p>{% endif %}
+<form method="post" action="/join" class="narrow stack">
+  <input type="hidden" name="next" value="{{ next }}">
+  <div class="form">
+    <div class="field"><span class="name">가입 구분</span><div class="value">
+      <label class="pick"><input type="radio" name="kind" value="new"{% if !form.existing %} checked{% endif %}> 처음 이용합니다</label>
+      <label class="pick"><input type="radio" name="kind" value="existing"{% if form.existing %} checked{% endif %}> 클라우드브로생명 보험이 있습니다</label></div></div>
+    <div class="field"><label for="name">이름</label><div class="value"><input type="text" id="name" name="name" value="{{ form.name }}" maxlength="50" autocomplete="name" required></div></div>
+    <div class="field"><label for="birth">생년월일</label><div class="value"><input type="date" id="birth" name="birth" value="{{ form.birth }}" min="1920-01-01" max="{{ ui.today|iso }}" required></div></div>
+    <div class="field" data-when="kind=existing"><label for="policy_no">증권번호</label><div class="value"><input type="text" id="policy_no" name="policy_no" value="{{ form.policy_no }}" placeholder="P20250000012345" autocomplete="off"><span class="hint">계약자로 된 증권번호 하나를 입력하면 계약을 모두 연결합니다.</span></div></div>
+    <div class="field" data-when="kind=new"><span class="name">성별</span><div class="value"><span class="inline">{% for o in genders %}<label class="pick"><input type="radio" name="gender" value="{{ o.value }}"{% if o.selected %} checked{% endif %}> {{ o.label }}</label>{% endfor %}</span></div></div>
+    <div class="field"><label for="mobile">휴대폰</label><div class="value"><input type="tel" id="mobile" name="mobile" value="{{ form.mobile }}" placeholder="010-0000-0000" autocomplete="tel" required></div></div>
+    <div class="field"><label for="email">이메일</label><div class="value"><input type="email" id="email" name="email" value="{{ form.email }}" maxlength="100" autocomplete="email" required></div></div>
+    <div class="field" data-when="kind=new"><label for="region">주소</label><div class="value">{% call m::select("region", regions) %}{% endcall %}<input type="text" name="address" value="{{ form.address }}" maxlength="120" aria-label="나머지 주소" placeholder="도로명과 상세주소" autocomplete="street-address"></div></div>
+  </div>
+  <div class="form">
+    <div class="field"><label for="login_id">아이디</label><div class="value"><input type="text" id="login_id" name="login_id" value="{{ form.login_id }}" minlength="5" maxlength="20" autocomplete="username" autocapitalize="none" required><span class="hint">영문 소문자로 시작하는 5~20자</span></div></div>
+    <div class="field"><label for="password">비밀번호</label><div class="value"><input type="password" id="password" name="password" minlength="10" maxlength="64" autocomplete="new-password" required><span class="hint">10자 이상. 영문자에 숫자나 기호를 섞어 주세요.</span></div></div>
+    <div class="field"><label for="password2">비밀번호 확인</label><div class="value"><input type="password" id="password2" name="password2" maxlength="64" autocomplete="new-password" required></div></div>
+  </div>
+  <div class="form">
+    <div class="field"><label for="verify">본인인증</label><div class="value">{% call m::select("verify", verifies) %}{% endcall %}<span class="hint">체험용이라 실제로 인증하지 않고, 인증을 마친 것으로 기록합니다.</span></div></div>
+    <div class="field"><span class="name">동의</span><div class="value">
+      <label class="pick"><input type="checkbox" name="agree_terms" value="Y" required> 이용약관에 동의합니다 (필수)</label>
+      <label class="pick"><input type="checkbox" name="agree_privacy" value="Y" required> 개인정보 수집·이용에 동의합니다 (필수)</label>
+      <label class="pick"><input type="checkbox" name="agree_marketing" value="Y"{% if form.marketing %} checked{% endif %}> 혜택과 상품 소식을 받겠습니다 (선택)</label></div></div>
+  </div>
+  <div class="actions"><button class="btn">가입하기</button><a href="/login?next={{ next|query }}">이미 회원입니다</a></div>
+</form>
+{% endblock %}

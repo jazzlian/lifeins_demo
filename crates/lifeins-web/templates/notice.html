@@ -1,0 +1,8 @@
+{% extends "layout.html" %}
+{% block body %}
+<p class="crumb"><a href="/support#notices">공지사항</a></p>
+<article class="narrow">
+  <div class="page-head"><h1>{{ notice.title }}</h1><p>{{ notice.category_name }}, {{ notice.published_date|date_ko }}</p></div>
+  <div class="prose">{{ notice.content|paragraphbreaks }}</div>
+</article>
+{% endblock %}

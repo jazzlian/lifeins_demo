@@ -1,0 +1,16 @@
+{% extends "layout.html" %}{% import "macros.html" as m %}
+{% block body %}
+{% include "my/menu.html" %}
+<p class="crumb"><a href="/my/policies/{{ policy.policy_id }}">{{ policy.product_name }}</a></p>
+<div class="page-head"><h1>납입 계좌 바꾸기</h1>{% if let Some(a) = current %}<p>지금은 {{ a.text() }}에서 {% if let Some(d) = a.transfer_day %}매달 {{ d }}일에 {% endif %}나갑니다. 바꾸면 다음 보험료부터 적용됩니다.</p>{% endif %}</div>
+{% if let Some(e) = error %}<p class="note bad" role="alert">{{ e }}</p>{% endif %}
+<form method="post" action="/my/policies/{{ policy.policy_id }}/account" class="narrow">
+  <div class="form">
+    <div class="field"><span class="name">내는 방법</span><div class="value"><span class="inline"><label class="pick"><input type="radio" name="method" value="01"{% if !is_card %} checked{% endif %}> 계좌이체</label>{% if !policy.is_savings() %}<label class="pick"><input type="radio" name="method" value="02"{% if is_card %} checked{% endif %}> 신용카드</label>{% endif %}</span></div></div>
+    <div class="field" data-when="method=01"><label for="bank">계좌</label><div class="value">{% call m::select("bank", banks) %}{% endcall %}<input type="text" name="account" value="{{ number }}" inputmode="numeric" aria-label="계좌번호"><span class="hint">연습용 계좌번호를 채워 두었습니다. 실제 계좌번호를 넣지 마세요.</span></div></div>
+    {% if !policy.is_savings() %}<div class="field" data-when="method=02"><label for="card">카드</label><div class="value">{% call m::select("card", cards) %}{% endcall %}<span class="hint">카드번호는 받지 않습니다.</span></div></div>{% endif %}
+    <div class="field"><label for="day">내는 날</label><div class="value">{% call m::select("day", days) %}{% endcall %}</div></div>
+  </div>
+  <div class="actions"><button class="btn">바꾸기</button></div>
+</form>
+{% endblock %}

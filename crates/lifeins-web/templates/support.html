@@ -1,0 +1,19 @@
+{% extends "layout.html" %}{% import "macros.html" as m %}
+{% block body %}
+<div class="page-head"><h1>고객센터</h1><p>자주 묻는 질문에서 먼저 찾아보고, 답이 없으면 1:1 문의를 남겨 주세요.</p></div>
+<section>
+  <form action="/support" method="get" class="inline">
+    <label class="visually-hidden" for="q">질문 찾기</label>
+    <input type="search" id="q" name="q" value="{{ query }}" placeholder="예: 수익자, 이체일, 환급금">
+    <label class="visually-hidden" for="category">분류</label>{% call m::select("category", categories) %}{% endcall %}
+    <button class="btn">찾기</button>
+  </form>
+  <div class="faq spaced">{% for f in faqs %}<details><summary>{{ f.question }}</summary><div>{{ f.answer }}</div></details>{% endfor %}</div>
+  {% if faqs.is_empty() %}<div class="empty"><p>찾는 질문이 없습니다. 다른 낱말로 찾아보거나 직접 문의해 주세요.</p></div>{% endif %}
+  <div class="actions"><a class="btn quiet" href="/my/inquiries/new">1:1 문의하기</a></div>
+</section>
+<section id="notices">
+  <div class="section-head"><h2>공지사항</h2></div>
+  <ul class="linked">{% for n in notices %}<li><a href="/support/notices/{{ n.notice_id }}"><span>{{ n.title }}</span><time>{{ n.published_date|date }}</time></a></li>{% endfor %}</ul>
+</section>
+{% endblock %}

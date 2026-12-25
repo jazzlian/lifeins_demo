@@ -23,7 +23,8 @@ SELECT t.close_date, p.policy_id, p.product_id, p.ifrs17_group_id, y.py, r.reser
 FROM tx t
 JOIN policy.policy p ON p.product_id = t.product_id AND p.policy_status IN ('01','02') AND p.effective_date <= t.close_date
 CROSS JOIN LATERAL (SELECT LEAST(40, extract(year FROM age(t.close_date, p.effective_date))::int + 1) AS py) y
-LEFT JOIN product.reserve_factor f ON f.product_version_id = p.product_version_id AND f.payment_term = p.payment_term AND f.policy_year = y.py
+LEFT JOIN product.reserve_factor f ON f.product_version_id = p.product_version_id AND f.insurance_term = p.insurance_term
+      AND f.payment_term = p.payment_term AND f.policy_year = y.py
 LEFT JOIN accounting.ifrs17_contract_group g ON g.group_id = p.ifrs17_group_id
 CROSS JOIN LATERAL (SELECT round(p.accumulated_premium * COALESCE(f.reserve_rate, 0.6)) AS reserve) r;
 

@@ -1,7 +1,7 @@
 -- ============================================================================
 --  lifeins : 생명보험사 업무 테스트용 데모 데이터베이스
 --  06. 업무 뷰 / 구체화 뷰 / 함수 / 트리거 (데이터 적재 후 실행)
---  대상: PostgreSQL 16/17 (EPAS 호환)
+--  대상: PostgreSQL 16 이상
 -- ============================================================================
 \set ON_ERROR_STOP on
 SET client_min_messages = warning;
@@ -14,6 +14,37 @@ CREATE OR REPLACE FUNCTION common.fn_code_name(p_group text, p_code text)
 RETURNS text LANGUAGE sql STABLE PARALLEL SAFE AS
 $$ SELECT code_name FROM common.code WHERE code_group_id = p_group AND code = p_code $$;
 COMMENT ON FUNCTION common.fn_code_name(text, text) IS '공통코드 한글명 조회';
+
+-- ---------------------------------------------------------------------------
+-- 영업일 · 업무 파라미터
+--   업무 날짜는 서버 날짜(current_date)가 아니라 영업중인 날(common.business_day)을 쓴다.
+--   감사로그처럼 실제 시각이 필요한 곳에만 now() 를 쓴다.
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION common.fn_business_date()
+RETURNS date LANGUAGE sql STABLE AS
+$$ SELECT COALESCE((SELECT business_date FROM common.business_day WHERE day_status = '01'), current_date) $$;
+COMMENT ON FUNCTION common.fn_business_date() IS '현재 영업일. 영업중인 날이 없으면 서버 날짜';
+
+CREATE OR REPLACE FUNCTION common.fn_business_now()
+RETURNS timestamptz LANGUAGE sql STABLE AS
+$$ SELECT (common.fn_business_date() + localtime)::timestamptz $$;
+COMMENT ON FUNCTION common.fn_business_now() IS '업무 시각 = 현재 영업일 + 지금 시각';
+
+CREATE OR REPLACE FUNCTION common.fn_param(p_code text, p_date date DEFAULT common.fn_business_date())
+RETURNS numeric LANGUAGE plpgsql STABLE AS $$
+DECLARE v numeric;
+BEGIN
+    SELECT param_value INTO v FROM common.business_parameter
+     WHERE param_code = p_code AND effective_from <= p_date AND (effective_to IS NULL OR effective_to >= p_date) ORDER BY effective_from DESC LIMIT 1;
+    IF v IS NULL THEN RAISE EXCEPTION '업무 파라미터가 없습니다: %', p_code; END IF;
+    RETURN v;
+END $$;
+COMMENT ON FUNCTION common.fn_param(text, date) IS '업무 파라미터 값 조회(적용일 기준). 없으면 오류';
+
+-- 변경을 일으킨 사용자. 애플리케이션이 SET LOCAL lifeins.user_id 로 알려 주고, 없으면 DB 접속 계정을 쓴다
+CREATE OR REPLACE FUNCTION common.fn_actor()
+RETURNS text LANGUAGE sql STABLE AS
+$$ SELECT COALESCE(NULLIF(current_setting('lifeins.user_id', true), ''), current_user::text) $$;
 
 -- ---------------------------------------------------------------------------
 -- 영업조직 계층 뷰 (재귀 CTE)
@@ -131,7 +162,7 @@ COMMENT ON MATERIALIZED VIEW commission.mv_agent_performance_monthly IS '모집�
 -- ---------------------------------------------------------------------------
 -- 해약환급금 추정 함수 (준비금계수 기반 단순 산식)
 -- ---------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION policy.fn_estimate_surrender_value(p_policy_id bigint, p_as_of date DEFAULT current_date)
+CREATE OR REPLACE FUNCTION policy.fn_estimate_surrender_value(p_policy_id bigint, p_as_of date DEFAULT common.fn_business_date())
 RETURNS numeric LANGUAGE plpgsql STABLE AS $$
 DECLARE
     v_policy      policy.policy%ROWTYPE;
@@ -142,11 +173,15 @@ BEGIN
     IF NOT FOUND THEN
         RAISE EXCEPTION '계약을 찾을 수 없습니다: %', p_policy_id;
     END IF;
+    IF v_policy.policy_status NOT IN ('01','02','03') THEN
+        RETURN 0;   -- 끝난 계약에는 환급금이 남지 않는다
+    END IF;
     v_policy_year := LEAST(40, GREATEST(1, extract(year FROM age(p_as_of, v_policy.effective_date))::int + 1));
     SELECT surrender_rate INTO v_rate
       FROM product.reserve_factor
-     WHERE product_version_id = v_policy.product_version_id AND payment_term = v_policy.payment_term AND policy_year = v_policy_year;
-    RETURN round(v_policy.accumulated_premium * COALESCE(v_rate, 0.5));
+     WHERE product_version_id = v_policy.product_version_id AND insurance_term = v_policy.insurance_term
+       AND payment_term = v_policy.payment_term AND policy_year = v_policy_year;
+    RETURN round(v_policy.accumulated_premium * COALESCE(v_rate, 0));
 END $$;
 COMMENT ON FUNCTION policy.fn_estimate_surrender_value(bigint, date) IS '계약의 해약환급금 추정(납입보험료 누계 × 해약환급률)';
 
@@ -167,15 +202,16 @@ $$;
 COMMENT ON FUNCTION billing.fn_policy_unpaid_summary(bigint) IS '계약의 미납 회차/금액/최초 미납일/다음 납입기일';
 
 -- ---------------------------------------------------------------------------
--- 계약 상태 변경 트리거: policy_status 변경 시 상태이력 자동 기록
+-- 계약 상태 변경 트리거: policy_status 변경 시 상태이력 자동 기록(사유는 SET LOCAL lifeins.reason 으로 전달)
 -- ---------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION policy.trg_fn_policy_status_history()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF NEW.policy_status IS DISTINCT FROM OLD.policy_status THEN
         INSERT INTO policy.policy_status_history (policy_id, changed_at, old_status, new_status, reason_code, reason_detail, changed_by)
-        VALUES (NEW.policy_id, now(), OLD.policy_status, NEW.policy_status, NEW.termination_reason_code, 'TRIGGER: 계약상태 변경', current_user);
-        NEW.status_changed_date := current_date;
+        VALUES (NEW.policy_id, common.fn_business_now(), OLD.policy_status, NEW.policy_status, NEW.termination_reason_code,
+                COALESCE(NULLIF(current_setting('lifeins.reason', true), ''), '계약상태 변경'), left(common.fn_actor(), 30));
+        NEW.status_changed_date := common.fn_business_date();
         NEW.updated_at := now();
     END IF;
     RETURN NEW;
@@ -193,11 +229,11 @@ CREATE OR REPLACE FUNCTION customer.trg_fn_customer_audit()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     INSERT INTO audit.audit_log (logged_at, user_id, action_type, target_schema, target_table, target_key, customer_id, app_name, before_data, after_data)
-    VALUES (now(), current_user, TG_OP, TG_TABLE_SCHEMA, TG_TABLE_NAME, NEW.customer_id::text, NEW.customer_id, current_setting('application_name', true),
+    VALUES (now(), left(common.fn_actor(), 30), TG_OP, TG_TABLE_SCHEMA, TG_TABLE_NAME, NEW.customer_id::text, NEW.customer_id, current_setting('application_name', true),
             to_jsonb(OLD) - 'resident_no_hash', to_jsonb(NEW) - 'resident_no_hash');
     IF NEW.customer_name IS DISTINCT FROM OLD.customer_name THEN
         INSERT INTO customer.customer_change_history (customer_id, changed_at, change_type, column_name, old_value, new_value, change_channel, changed_by)
-        VALUES (NEW.customer_id, now(), '01', 'customer_name', OLD.customer_name, NEW.customer_name, '04', current_user);
+        VALUES (NEW.customer_id, common.fn_business_now(), '01', 'customer_name', OLD.customer_name, NEW.customer_name, '04', left(common.fn_actor(), 30));
     END IF;
     RETURN NEW;
 END $$;
@@ -205,5 +241,23 @@ DROP TRIGGER IF EXISTS trg_customer_audit ON customer.customer;
 CREATE TRIGGER trg_customer_audit
     AFTER UPDATE ON customer.customer
     FOR EACH ROW EXECUTE FUNCTION customer.trg_fn_customer_audit();
+
+-- ---------------------------------------------------------------------------
+-- 온라인 청약 퍼널 뷰: 보험료 계산 → 청약서 작성 → 제출 → 계약 (월별)
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE VIEW digital.v_funnel_monthly AS
+WITH q AS (
+    SELECT date_trunc('month', quoted_at)::date AS month, count(*) AS quotes FROM digital.premium_quote GROUP BY 1
+),
+d AS (
+    SELECT date_trunc('month', started_at)::date AS month, count(*) AS drafts,
+           count(*) FILTER (WHERE current_step >= 2) AS passed_applicant, count(*) FILTER (WHERE current_step >= 3) AS passed_disclosure,
+           count(*) FILTER (WHERE draft_status = '02') AS submitted, count(*) FILTER (WHERE current_step = 6) AS contracted
+      FROM digital.application_draft GROUP BY 1
+)
+SELECT COALESCE(q.month, d.month) AS month, COALESCE(q.quotes, 0) AS quotes, COALESCE(d.drafts, 0) AS drafts, COALESCE(d.passed_applicant, 0) AS passed_applicant,
+       COALESCE(d.passed_disclosure, 0) AS passed_disclosure, COALESCE(d.submitted, 0) AS submitted, COALESCE(d.contracted, 0) AS contracted
+  FROM q FULL JOIN d ON d.month = q.month;
+COMMENT ON VIEW digital.v_funnel_monthly IS '온라인 청약 퍼널(월별 설계 · 작성 · 제출 · 계약 건수)';
 
 \echo '06_views_functions 완료'

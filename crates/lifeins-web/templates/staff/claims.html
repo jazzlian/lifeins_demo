@@ -1,0 +1,9 @@
+{% extends "staff/layout.html" %}{% import "macros.html" as m %}
+{% block body %}
+<div class="page-head"><h1>보험금심사</h1></div>
+<form action="/staff/claims" method="get" class="filters"><label class="visually-hidden" for="view">보기</label>{% call m::select("view", filters) %}{% endcall %}<label class="visually-hidden" for="q">번호</label><input type="search" id="q" name="q" value="{{ query }}" placeholder="청구번호 또는 증권번호"><button class="btn small">보기</button></form>
+{% if items.is_empty() %}<div class="empty"><p>조건에 맞는 청구가 없습니다.</p></div>{% else %}
+<div class="scroll"><table><thead><tr><th scope="col">청구번호</th><th scope="col">상품</th><th scope="col">피보험자</th><th scope="col">종류</th><th scope="col">접수일</th><th scope="col">지급기한</th><th scope="col">상태</th><th scope="col">담당</th><th scope="col" class="num">청구금액</th></tr></thead>
+<tbody>{% for c in items %}<tr><th scope="row"><a href="/staff/claims/{{ c.claim_id }}">{{ c.claim_no }}</a></th><td>{{ c.product_name }}</td><td>{{ c.insured_name|masked }}</td><td>{{ c.type_name }}</td><td>{{ c.receipt_date|date }}</td><td>{% if c.is_open() && c.due_date < ui.today %}<span class="tag bad">{{ c.due_date|date }}</span>{% else %}{{ c.due_date|date }}{% endif %}</td><td><span class="tag {{ c.tone() }}">{{ c.status_name }}</span></td><td>{{ c.adjuster_name.as_deref().unwrap_or("자동") }}</td><td class="num">{{ c.claimed|won }}</td></tr>{% endfor %}</tbody></table></div>
+{% if query.is_empty() %}{% let keep = "view={}&"|format(current) %}{% include "staff/pager.html" %}{% endif %}{% endif %}
+{% endblock %}

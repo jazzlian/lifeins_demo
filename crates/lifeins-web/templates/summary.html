@@ -1,0 +1,45 @@
+{% extends "layout.html" %}
+{% block body %}
+<p class="crumb"><a href="/disclosure">상품공시실</a></p>
+<div class="page-head"><h1>{{ product.display_name }} 상품요약서</h1><p>{{ product.description }}</p></div>
+<dl class="facts">
+  <div><dt>정식 이름</dt><dd>{{ product.product_name }}</dd></div>
+  <div><dt>판매 버전</dt><dd>{{ product.version_name }}</dd></div>
+  <div><dt>신고번호</dt><dd>{{ product.filing_no }}</dd></div>
+  <div><dt>예정이율</dt><dd>연 {{ assumed_rate }}%</dd></div>
+  <div><dt>가입나이</dt><dd>만 {{ product.min_entry_age }}세~{{ product.max_entry_age }}세</dd></div>
+  <div><dt>배당</dt><dd>무배당</dd></div>
+</dl>
+<section>
+  <div class="section-head"><h2>보장하는 내용</h2></div>
+  <div class="scroll"><table class="fold">
+    <thead><tr><th scope="col">담보</th><th scope="col">보험금을 드리는 경우</th><th scope="col">가입금액</th><th scope="col">조건</th></tr></thead>
+    <tbody>{% for c in coverages %}<tr>
+      <th scope="row">{{ c.coverage_name }}</th><td>{{ c.description }}</td>
+      <td data-label="가입금액" class="nowrap">{{ c.range_text() }}</td>
+      <td data-label="조건">{% for x in c.conditions() %}{% if !loop.first %}<br>{% endif %}{{ x }}{% endfor %}{% if c.conditions().is_empty() %}–{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+<section>
+<div class="halves">
+  <div>
+    <div class="section-head"><h2>나이별 보험료</h2></div>
+    <table><thead><tr><th scope="col">가입나이</th><th scope="col" class="num">남성</th><th scope="col" class="num">여성</th></tr></thead>
+    <tbody>{% for a in ages %}<tr><th scope="row">만 {{ a.age }}세</th><td class="num">{{ a.male|won }}</td><td class="num">{{ a.female|won }}</td></tr>{% endfor %}</tbody></table>
+  </div>
+  <div>
+    <div class="section-head"><h2>해약환급금 예시</h2></div>
+    {% if no_refund %}<p>순수보장형 상품이라 언제 해지해도 돌려받는 돈이 없습니다.</p>{% else %}
+    <table><thead><tr><th scope="col">경과 기간</th><th scope="col" class="num">낸 보험료</th><th scope="col" class="num">환급금</th><th scope="col" class="num">환급률</th></tr></thead>
+    <tbody>{% for r in refunds %}<tr><th scope="row">{{ r.label }}</th><td class="num">{{ r.paid|won }}</td><td class="num">{{ r.refund|won }}</td><td class="num">{{ r.percent|pct }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+  </div>
+</div>
+<p class="small muted">계산 기준: {{ basis }}</p>
+</section>
+<section>
+  <div class="section-head"><h2>공시 문서</h2></div>
+  <table class="fold"><thead><tr><th scope="col">문서</th><th scope="col">제목</th><th scope="col">게시일</th></tr></thead>
+  <tbody>{% for d in documents %}<tr><td>{{ d.type_name }}</td><td>{{ d.document_title }}</td><td data-label="게시일">{{ d.published_date|date }}</td></tr>{% endfor %}</tbody></table>
+</section>
+{% endblock %}

@@ -1,0 +1,9 @@
+{% extends "staff/layout.html" %}
+{% block body %}
+<div class="page-head"><h1>고객 조회</h1><p>고객 정보를 열면 누가 언제 왜 봤는지 접근기록에 남습니다.</p></div>
+<form action="/staff/customers" method="get" class="filters"><label for="q" class="visually-hidden">찾을 값</label><input type="search" id="q" name="q" value="{{ query }}" placeholder="이름, 고객번호, 증권번호, 휴대폰" minlength="2" required><label for="birth" class="visually-hidden">생년월일</label><input type="date" id="birth" name="birth" value="{{ birth }}"><button class="btn small">찾기</button></form>
+{% if searched %}{% if items.is_empty() %}<div class="empty"><p>찾는 고객이 없습니다. 이름은 전체를, 휴대폰은 010-0000-0000처럼 입력해 주세요.</p></div>{% else %}
+<div class="scroll"><table><thead><tr><th scope="col">고객번호</th><th scope="col">이름</th><th scope="col">생년월일</th><th scope="col">휴대폰</th><th scope="col" class="num">유지 계약</th></tr></thead>
+<tbody>{% for c in items %}<tr><th scope="row"><a href="/staff/customers/{{ c.customer_id }}">{{ c.customer_no }}</a></th><td>{{ c.name|masked }}</td><td>{{ c.birth|date_opt }}</td><td>{% if let Some(m) = c.mobile %}{{ m|contact }}{% endif %}</td><td class="num">{{ c.active }}건</td></tr>{% endfor %}</tbody></table></div>
+<p class="small muted">50명까지 보여 줍니다. 이름이 흔하면 생년월일을 함께 넣어 주세요.</p>{% endif %}{% endif %}
+{% endblock %}

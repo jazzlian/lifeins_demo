@@ -1,0 +1,22 @@
+{% extends "staff/layout.html" %}
+{% block body %}
+<div class="page-head"><h1>업무 현황</h1></div>
+{% if let Some(s) = ui.staff %}
+<section class="first"><h2>지금 처리할 일</h2>
+<ul class="queue">
+  <li><strong>{{ work.underwriting|num }}</strong><span>심사를 기다리는 온라인 청약{% if work.reinstatements > 0 %}<br>부활 신청 {{ work.reinstatements|num }}건 따로{% endif %}</span>{% if s.can_uw() %}<a href="/staff/underwriting">심사하기</a>{% endif %}</li>
+  <li><strong>{{ work.claims|num }}</strong><span>심사를 기다리는 보험금 청구{% if work.overdue > 0 %}<br><span class="tag bad">지급기한 지남 {{ work.overdue|num }}건</span>{% endif %}</span>{% if s.can_claims() %}<a href="/staff/claims">심사하기</a>{% endif %}</li>
+  <li><strong>{{ work.inquiries|num }}</strong><span>답변을 기다리는 1:1 문의</span>{% if s.can_service() %}<a href="/staff/inquiries">답변하기</a>{% endif %}</li>
+</ul></section>{% endif %}
+<section><h2>이번 달 온라인 영업</h2>
+<dl class="figures">
+  <div><dt>신계약</dt><dd>{{ stats.sales.online|num }}건</dd><p class="small muted">{{ stats.count_change() }}</p></div>
+  <div><dt>연환산 보험료</dt><dd>{{ stats.sales.premium|amount }}</dd><p class="small muted">{{ stats.premium_change() }}</p></div>
+  <div><dt>최근 30일 수납률</dt><dd>{{ stats.collection_rate()|pct }}</dd><p class="small muted">청구 {{ stats.sales.billed|num }}건 가운데 {{ stats.sales.collected|num }}건 수납</p></div>
+</dl></section>
+<section><figure><figcaption><h2>월별 신계약</h2><p class="small muted">지난 12개월, 법인영업 제외.{% if let Some(s) = stats.share %} 지난달 온라인 비중은 {{ s|pct }}입니다.{% endif %}</p></figcaption>{% let chart = stats.trend %}{% include "staff/chart.html" %}</figure></section>
+<section class="halves">
+  <figure><figcaption><h2>온라인 청약 단계별 건수</h2><p class="small muted">지난 3개월</p></figcaption>{% let chart = stats.funnel %}{% include "staff/chart.html" %}</figure>
+  <figure><figcaption><h2>보험금 접수에서 결정까지</h2><p class="small muted">지난 90일, 영업일 기준. {{ stats.in_time|pct }}를 3영업일 안에 결정했습니다.</p></figcaption>{% let chart = stats.speed %}{% include "staff/chart.html" %}</figure>
+</section>
+{% endblock %}

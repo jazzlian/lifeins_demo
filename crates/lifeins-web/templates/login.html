@@ -1,0 +1,26 @@
+{% extends "layout.html" %}
+{% block body %}
+<div class="page-head"><h1>로그인</h1></div>
+{% if let Some(e) = error %}<p class="note bad" role="alert">{{ e }}</p>{% endif %}
+<div class="halves spaced">
+  <section>
+    <h2>아이디로 로그인</h2>
+    <form method="post" action="/login" class="stack">
+      <input type="hidden" name="next" value="{{ next }}">
+      <div class="form">
+        <div class="field"><label for="login_id">아이디</label><div class="value"><input type="text" id="login_id" name="login_id" value="{{ login_id }}" autocomplete="username" autocapitalize="none" required></div></div>
+        <div class="field"><label for="password">비밀번호</label><div class="value"><input type="password" id="password" name="password" autocomplete="current-password" required></div></div>
+      </div>
+      <div class="actions"><button class="btn">로그인</button><a href="/join?next={{ next|query }}">회원가입</a></div>
+    </form>
+  </section>
+  {% if !personas.is_empty() %}<section>
+    <h2>체험 고객으로 둘러보기</h2>
+    <p class="muted small">비밀번호 없이 바로 들어갑니다. 고객마다 해 볼 수 있는 일이 다릅니다.</p>
+    <form method="post" action="/login/demo" class="persona">
+      <input type="hidden" name="next" value="{{ next }}">
+      {% for p in personas.iter() %}<button name="customer_id" value="{{ p.customer_id }}"><strong>{{ p.name }} ({{ p.age }}세)</strong><span>{{ p.story }}</span></button>{% endfor %}
+    </form>
+  </section>{% endif %}
+</div>
+{% endblock %}

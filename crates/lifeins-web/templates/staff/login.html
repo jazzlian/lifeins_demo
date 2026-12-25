@@ -1,0 +1,17 @@
+{% extends "staff/layout.html" %}
+{% block body %}
+<div class="page-head"><h1>직원 로그인</h1></div>
+{% if let Some(e) = error %}<p class="note bad" role="alert">{{ e }}</p>{% endif %}
+<div class="halves spaced">
+  <section><h2>사번으로 로그인</h2>
+    <form method="post" action="/staff/login"><input type="hidden" name="next" value="{{ next }}">
+      <div class="form">
+        <div class="field"><label for="user_id">사번</label><div class="value"><input type="text" id="user_id" name="user_id" value="{{ user_id }}" autocomplete="username" placeholder="U00001" required></div></div>
+        <div class="field"><label for="password">비밀번호</label><div class="value"><input type="password" id="password" name="password" autocomplete="current-password" required></div></div>
+      </div>
+      <div class="actions"><button class="btn">로그인</button></div></form></section>
+  {% if !demos.is_empty() %}<section><h2>체험 직원으로 둘러보기</h2>
+    <form method="post" action="/staff/login/demo" class="persona"><input type="hidden" name="next" value="{{ next }}">
+      {% for d in demos %}<button name="role" value="{{ d.role_code }}"><strong>{{ d.role_name }} {{ d.user_name }}</strong><span>{{ d.dept_name }} ({{ d.user_id }}). {{ d.story() }}</span></button>{% endfor %}</form></section>{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "layout.html" %}{% import "macros.html" as m %}
+{% block body %}
+{% include "my/menu.html" %}
+<div class="page-head"><h1>1:1 문의하기</h1></div>
+{% if let Some(e) = error %}<p class="note bad" role="alert">{{ e }}</p>{% endif %}
+<form method="post" action="/my/inquiries" class="narrow">
+  <div class="form">
+    <div class="field"><label for="category">문의 종류</label><div class="value">{% call m::select("category", categories) %}{% endcall %}</div></div>
+    <div class="field"><label for="policy">계약</label><div class="value">{% call m::select("policy", policies) %}{% endcall %}</div></div>
+    <div class="field"><label for="title">제목</label><div class="value"><input type="text" id="title" name="title" value="{{ title }}" maxlength="100" required></div></div>
+    <div class="field"><label for="content">내용</label><div class="value"><textarea id="content" name="content" maxlength="2000" rows="7" required>{{ content }}</textarea></div></div>
+  </div>
+  <div class="actions"><button class="btn">문의 보내기</button></div>
+</form>
+{% endblock %}

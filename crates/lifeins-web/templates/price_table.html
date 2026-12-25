@@ -1,0 +1,13 @@
+<table class="price-table fold">
+  <thead><tr><th scope="col">상품</th><th scope="col">보장</th><th scope="col">기본 가입금액</th><th scope="col">기간</th><th scope="col" class="num">보험료</th><th scope="col"><span class="visually-hidden">설계</span></th></tr></thead>
+  <tbody>
+  {% for r in prices %}<tr>
+    <th scope="row"><span class="name">{{ r.name }}</span></th>
+    <td>{{ r.headline }}</td>
+    <td data-label="기본 가입금액">{{ r.sum }}</td>
+    <td data-label="기간">{{ r.term }}</td>
+    <td class="num" data-label="보험료">{% if r.premium > 0 %}<span class="premium">{{ r.premium|won }}</span>{% else %}<span class="muted">{{ r.note }}</span>{% endif %}</td>
+    <td class="num"><a class="btn quiet small" href="{{ r.link }}">설계하기</a></td>
+  </tr>{% endfor %}
+  </tbody>
+</table>

@@ -1,0 +1,9 @@
+# 빌드 결과
+/target/
+
+# 접속 정보와 고객이 올린 서류
+.env
+/uploads/
+
+# 구축 로그
+build_*.log

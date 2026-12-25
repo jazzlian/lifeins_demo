@@ -1,0 +1,31 @@
+{% extends "staff/layout.html" %}
+{% block body %}
+<p class="crumb"><a href="/staff/claims">보험금심사</a></p>
+<div class="page-head"><h1>{{ claim.type_name }} 청구, {{ claim.claimed|won }}</h1><p>청구번호 {{ claim.claim_no }}, {{ claim.receipt_date|date }} {{ claim.channel_name }} 접수 <span class="tag {{ claim.tone() }}">{{ claim.status_name }}</span></p></div>
+{% if let Some(e) = error %}<p class="note bad" role="alert">{{ e }}</p>{% endif %}
+<div class="review">
+<div class="stack-lg">
+  <section><h2>청구 내용</h2><dl class="facts">
+    <div><dt>상품</dt><dd><a href="/staff/policies/{{ claim.policy_id }}">{{ claim.product_name }}</a></dd></div><div><dt>피보험자</dt><dd><a href="/staff/customers/{{ claim.claimant_id }}">{{ claim.insured_name }}</a></dd></div>
+    <div><dt>사고일</dt><dd>{{ claim.accident_date|date }}, {{ claim.accident_type }}</dd></div><div><dt>병원</dt><dd>{{ claim.hospital_name.as_deref().unwrap_or("–") }}{% if let Some(d) = claim.diagnosis_code %} ({{ d }}){% endif %}</dd></div>
+    <div><dt>지급기한</dt><dd>{{ claim.due_date|date }}</dd></div><div><dt>받을 계좌</dt><dd>{{ claim.payout_bank.as_deref().unwrap_or("–") }} {{ claim.payout_account.as_deref().unwrap_or("") }}</dd></div>
+    <div class="full"><dt>내용</dt><dd>{{ claim.detail.as_deref().unwrap_or("–") }}</dd></div></dl></section>
+  <section><h2>지급 사유 점검</h2><table><thead><tr><th scope="col">항목</th><th scope="col">근거</th><th scope="col">결과</th></tr></thead><tbody>{% for k in checks %}<tr><th scope="row">{{ k.item }}</th><td>{{ k.detail }}</td><td><span class="tag {% if k.ok %}good{% else %}bad{% endif %}">{% if k.ok %}이상 없음{% else %}확인 필요{% endif %}</span></td></tr>{% endfor %}</tbody></table></section>
+  <section><h2>서류</h2><ul class="linked">{% for d in documents %}<li class="plain"><span>{{ d.type_name }}: {% if d.has_file() %}<a class="plain-link" href="/staff/claims/{{ claim.claim_id }}/documents/{{ d.document_id }}">{{ d.file_name }}</a>{% else %}{{ d.file_name }} <span class="muted small">(파일 없는 예시 서류)</span>{% endif %}</span><span class="side">{{ d.received_at|time }}</span></li>{% endfor %}{% if documents.is_empty() %}<li class="plain muted">올라온 서류가 없습니다.</li>{% endif %}</ul></section>
+  <section><h2>지난 청구</h2>{% if past.is_empty() %}<p class="muted">없습니다.</p>{% else %}<table><thead><tr><th scope="col">청구번호</th><th scope="col">종류</th><th scope="col">사고일</th><th scope="col">상태</th><th scope="col" class="num">지급액</th></tr></thead><tbody>{% for p in past %}<tr><th scope="row"><a href="/staff/claims/{{ p.claim_id }}">{{ p.claim_no }}</a></th><td>{{ p.type_name }}</td><td>{{ p.accident_date|date }}</td><td>{{ p.status_name }}</td><td class="num">{{ p.paid|won_opt }}</td></tr>{% endfor %}</tbody></table>{% endif %}</section>
+</div>
+<aside class="stack">
+  {% if claim.is_open() %}<form method="post" action="/staff/claims/{{ claim.claim_id }}" class="panel"><h2>지급 결정</h2>
+    {% if !passed %}<p class="note warn">확인이 필요한 항목이 있어 지급액을 0원으로 채워 두었습니다.</p>{% endif %}
+    {% for i in inputs %}<fieldset class="nest-line"><legend>{{ i.line.coverage_name }}</legend><p class="small muted">가입금액 {{ i.line.sum|amount }}, 청구 {{ i.line.claimed|won }}{% if let Some(x) = i.line.expense %} (병원비 {{ x|won }}){% endif %}</p>
+      <label class="small" for="a_{{ i.line.claim_coverage_id }}">지급액</label><input type="text" inputmode="numeric" id="a_{{ i.line.claim_coverage_id }}" name="a_{{ i.line.claim_coverage_id }}" value="{{ i.approved }}">
+      <label class="small" for="r_{{ i.line.claim_coverage_id }}">덜 지급하는 이유</label><select id="r_{{ i.line.claim_coverage_id }}" name="r_{{ i.line.claim_coverage_id }}">{% for o in i.reasons %}<option value="{{ o.value }}"{% if o.selected %} selected{% endif %}>{{ o.label }}</option>{% endfor %}</select></fieldset>{% endfor %}
+    <label for="comment">심사 의견</label><textarea id="comment" name="comment" rows="3" maxlength="1000" required>{{ comment }}</textarea>
+    <button class="btn wide">결정 저장하기</button>{% if claim.status != "03" %}<button class="btn quiet wide" formaction="/staff/claims/{{ claim.claim_id }}/investigate">조사 의뢰하기</button>{% endif %}</form>
+  {% else %}<section class="panel"><h2>결정 내용</h2>{% for i in inputs %}<p><strong>{{ i.line.coverage_name }}</strong><br>{{ i.line.approved|won_opt }} {{ i.line.result_name.as_deref().unwrap_or("") }}{% if let Some(r) = i.line.rejection_name %} ({{ r }}){% endif %}</p>{% endfor %}
+    {% if claim.status == "04" %}<form method="post" action="/staff/claims/{{ claim.claim_id }}/pay"><p class="small muted">그대로 두면 오늘 마감할 때 지급합니다.</p><button class="btn wide">지금 지급하기</button></form>{% endif %}
+    {% for p in payments %}<p class="note">{{ p.paid_at|time }}에 {{ p.net|won }} 지급</p>{% endfor %}</section>{% endif %}
+  <section class="panel"><h2>심사 이력</h2><ul class="log">{% for a in assessments %}<li><strong>{{ a.type_name }}: {{ a.result_name }}</strong>{% if let Some(t) = a.comments %}<br><span class="small">{{ t }}</span>{% endif %}<br><span class="small muted">{{ a.at|time }} {{ a.assessor_name.as_deref().unwrap_or("") }}</span></li>{% endfor %}{% if assessments.is_empty() %}<li class="muted">아직 없습니다.</li>{% endif %}</ul></section>
+</aside>
+</div>
+{% endblock %}

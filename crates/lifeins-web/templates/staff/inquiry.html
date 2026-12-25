@@ -1,0 +1,12 @@
+{% extends "staff/layout.html" %}
+{% block body %}
+<p class="crumb"><a href="/staff/inquiries">1:1 문의</a></p>
+<div class="page-head"><h1>{{ item.title }}</h1><p>{{ item.category_name }}, <a href="/staff/customers/{{ item.customer_id }}">{{ item.customer_name }}</a>, {{ item.inquired_at|time }}{% if let Some(id) = item.policy_id %}, <a href="/staff/policies/{{ id }}">{{ item.product_name.as_deref().unwrap_or("계약") }}</a>{% endif %}</p></div>
+{% if let Some(e) = error %}<p class="note bad" role="alert">{{ e }}</p>{% endif %}
+<div class="review"><div class="stack-lg">
+  <div class="panel prose">{{ item.content|paragraphbreaks }}</div>
+  {% if item.answered %}<section><h2>답변</h2><div class="panel prose">{{ item.answer.as_deref().unwrap_or("")|paragraphbreaks }}</div><p class="small muted">{{ item.answered_at|time_opt }} {{ item.answerer.as_deref().unwrap_or("") }}</p></section>
+  {% else %}<form method="post" action="/staff/inquiries/{{ item.inquiry_id }}"><label for="answer"><strong>답변</strong></label><textarea id="answer" name="answer" rows="8" maxlength="2000" required>{{ answer }}</textarea><div class="actions"><button class="btn">답변 보내기</button></div></form>{% endif %}
+</div>
+<aside><section class="panel"><h2>비슷한 문의에 보낸 답변</h2>{% if samples.is_empty() %}<p class="muted">없습니다.</p>{% else %}<ul class="log">{% for s in samples %}<li><strong>{{ s.title }}</strong><br><span class="small">{{ s.answer }}</span></li>{% endfor %}</ul>{% endif %}</section></aside></div>
+{% endblock %}

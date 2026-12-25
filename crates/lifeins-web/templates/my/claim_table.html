@@ -1,0 +1,9 @@
+<div class="scroll"><table class="fold">
+  <thead><tr><th scope="col">청구번호</th><th scope="col">상품</th><th scope="col">종류</th><th scope="col">접수일</th><th scope="col">상태</th><th scope="col" class="num">청구금액</th><th scope="col" class="num">받은 금액</th></tr></thead>
+  <tbody>{% for c in rows %}<tr>
+    <th scope="row"><a href="/my/claims/{{ c.claim_id }}">{{ c.claim_no }}</a></th>
+    <td>{{ c.product_name }}</td><td data-label="종류">{{ c.type_name }}</td><td data-label="접수일">{{ c.receipt_date|date }}</td>
+    <td data-label="상태"><span class="tag {{ c.tone() }}">{{ c.status_name }}</span></td>
+    <td class="num" data-label="청구금액">{{ c.claimed|won }}</td><td class="num" data-label="받은 금액">{{ c.paid|won_opt }}</td>
+  </tr>{% endfor %}</tbody>
+</table></div>

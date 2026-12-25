@@ -1,0 +1,1 @@
+{% if page > 1 || more %}<nav class="pager" aria-label="쪽 이동">{% if page > 1 %}<a href="?{{ keep }}page={{ page - 1 }}">이전</a>{% endif %}<span>{{ page }}쪽</span>{% if more %}<a href="?{{ keep }}page={{ page + 1 }}">다음</a>{% endif %}</nav>{% endif %}

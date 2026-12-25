@@ -1,0 +1,84 @@
+{% extends "layout.html" %}{% import "macros.html" as m %}
+{% block body %}
+<p class="crumb"><a href="/products">보험상품</a></p>
+<div class="page-head">
+  <h1>{{ product.display_name }}</h1>
+  <p>{{ product.summary }}</p>
+</div>
+<form data-live-form="/products/{{ product.product_code }}" action="/products/{{ product.product_code }}" method="get" id="design">
+<div class="split">
+  <div class="stack-lg">
+    <div class="form">
+      <div class="field"><label for="birth">{% if product.is_child() %}자녀 생년월일{% else %}생년월일{% endif %}</label><div class="value"><input type="date" id="birth" name="birth" value="{{ quote.plan.birth|iso }}" min="1920-01-01" max="{{ ui.today|iso }}" required><span class="hint">만 {{ product.min_entry_age }}세부터 {{ product.max_entry_age }}세까지 가입할 수 있습니다.</span></div></div>
+      <div class="field"><span class="name">성별</span><div class="value">{% call m::radios("gender", genders) %}{% endcall %}</div></div>
+      {% if !product.is_savings() && !product.is_child() && !product.is_medical() %}
+      <div class="field"><span class="name">흡연</span><div class="value">{% call m::radios("smoker", smokers) %}{% endcall %}<span class="hint">최근 1년 안에 피운 적이 있으면 ‘피움’입니다. 전자담배도 포함합니다.</span></div></div>
+      {% endif %}
+      <div class="field"><label for="term">기간</label><div class="value">{% call m::select("term", terms) %}{% endcall %}</div></div>
+      <div class="field"><label for="freq">내는 주기</label><div class="value" data-live="freq">{% if quote.plan.payment_term == 0 %}<span>가입할 때 한 번</span>{% else %}{% call m::select("freq", frequencies) %}{% endcall %}<span class="hint">1년 치를 한 번에 내면 3% 덜 냅니다.</span>{% endif %}</div></div>
+    </div>
+
+    <div>
+      <div class="section-head"><h2>보장 고르기</h2></div>
+      <div class="scroll"><table class="quote-table fold">
+        <thead><tr><th scope="col">보장</th><th scope="col">{% if product.is_medical() %}한도{% else %}가입금액{% endif %}</th><th scope="col" class="num">보험료</th></tr></thead>
+        <tbody>
+        {% for line in quote.lines %}<tr>
+          <td><p class="coverage-name">{{ line.coverage.coverage_name }}</p><p class="coverage-note">{{ line.coverage.description }}{% for c in line.coverage.conditions() %} <br>{{ c }}{% endfor %}</p></td>
+          <td data-label="가입금액">
+          {% if line.coverage.is_mandatory && line.coverage.is_fixed() %}{{ line.sum_text() }}<input type="hidden" name="sa_{{ line.coverage.coverage_id }}" value="{{ line.sum }}">
+          {% else %}<select name="sa_{{ line.coverage.coverage_id }}" aria-label="{{ line.coverage.coverage_name }} 가입금액">{% for o in line.choices %}<option value="{{ o.value }}"{% if o.selected %} selected{% endif %}>{{ o.label }}</option>{% endfor %}</select>{% endif %}
+          </td>
+          <td class="num" data-label="보험료"><span data-live="p{{ line.coverage.coverage_id }}">{% if line.premium > 0 %}{{ line.premium|won }}{% else %}<span class="muted">–</span>{% endif %}</span></td>
+        </tr>{% endfor %}
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+
+  <aside class="total-box" aria-live="polite" data-live="total">
+  {% if let Some(problem) = quote.problem %}
+    <h2>보험료</h2><p class="note warn">{{ problem }}</p>
+  {% else %}
+    <h2>{{ quote.frequency_text() }} 내는 보험료</h2>
+    <p class="big">{{ quote.total|won }}</p>
+    <ul>{% for line in quote.chosen() %}<li><span>{{ line.coverage.coverage_name }}</span><span class="nowrap">{{ line.premium|won }}</span></li>{% endfor %}</ul>
+    {% if let Some(outcome) = outcome %}<p class="note">{{ outcome }}</p>{% endif %}
+    <button class="btn wide" formmethod="post" formaction="/products/{{ product.product_code }}/apply">청약서 쓰기</button>
+    <button class="btn quiet wide" formmethod="post" formaction="/products/{{ product.product_code }}/save">설계 저장하기</button>
+    <p class="small muted">청약서를 써도 첫 보험료를 내기 전에는 가입되지 않습니다.</p>
+  {% endif %}
+  </aside>
+</div>
+</form>
+
+<section>
+  <h2>가입하기 전에 확인하세요</h2>
+  <div class="stack">
+  <ul class="bullets">
+    {% for c in cautions %}<li>{{ c }}</li>{% endfor %}
+  </ul>
+  </div>
+</section>
+
+<section data-live="refunds">
+  <div class="section-head"><h2>중간에 해지하면 돌려받는 금액</h2></div>
+  {% if refunds.is_empty() %}<p class="muted">가입 조건을 고르면 계산해 드립니다.</p>
+  {% else if no_refund %}<p>순수보장형 상품이라 언제 해지해도 돌려받는 돈이 없습니다.</p>{% else %}
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">경과 기간</th><th scope="col" class="num">낸 보험료</th><th scope="col" class="num">돌려받는 금액</th><th scope="col" class="num">환급률</th></tr></thead>
+    <tbody>{% for r in refunds %}<tr><th scope="row">{{ r.label }}</th><td class="num">{{ r.paid|won }}</td><td class="num">{{ r.refund|won }}</td><td class="num">{{ r.percent|pct }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="small muted">약관대출이 있으면 원금과 이자를 뺀 금액을 받습니다.</p>{% endif %}
+</section>
+
+<section>
+  <div class="section-head"><h2>상품 서류</h2><a href="/disclosure/{{ product.product_code }}">요약서 보기</a></div>
+  <dl class="facts">
+    <div><dt>정식 이름</dt><dd>{{ product.product_name }}</dd></div>
+    <div><dt>판매 버전</dt><dd>{{ product.version_name }}</dd></div>
+    <div><dt>신고번호</dt><dd>{{ product.filing_no }}</dd></div>
+    <div><dt>예정이율</dt><dd>연 {{ assumed_rate }}%</dd></div>
+  </dl>
+</section>
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends "layout.html" %}
+{% block body %}
+{% include "my/menu.html" %}
+<p class="crumb"><a href="/my/claims">보험금 청구</a></p>
+<div class="page-head"><h1>{{ claim.type_name }} 보험금 청구</h1><p>청구번호 {{ claim.claim_no }} <span class="tag {{ claim.tone() }}">{{ claim.status_name }}</span></p></div>
+{% if claim.status != "08" %}<ol class="steps" aria-label="진행 단계">{% for s in [(1, "접수"), (2, "심사"), (3, "결정"), (4, "지급")] %}<li{% if s.0 < claim.step() %} class="done"{% else if s.0 == claim.step() %} aria-current="step"{% endif %}><span>{{ s.1 }}</span></li>{% endfor %}</ol>{% endif %}
+{% if claim.status == "05" || claim.status == "07" %}{% for p in payments %}<div class="note"><p><strong class="big">{{ p.net|won }}</strong></p><p>{{ p.paid_at|time }}에 {{ p.bank_name.as_deref().unwrap_or("") }} {% if let Some(a) = p.account %}{{ a }} 계좌{% else %}등록된 계좌{% endif %}로 보냈습니다.</p></div>{% endfor %}
+{% else if claim.status == "06" %}<p class="note bad">약관에서 보장하지 않는 경우라 지급하지 못했습니다. 아래에서 이유를 확인하고, 납득하기 어려우면 1:1 문의로 다시 심사를 요청해 주세요.</p>
+{% else if claim.status == "03" %}<p class="note warn">사고 경위와 진료 내용을 더 확인하고 있습니다. 필요한 서류가 있으면 연락드립니다.</p>
+{% else if claim.is_open() %}<p class="note">{{ claim.due_date|date_ko }}까지 결과를 알려 드립니다.</p>
+{% else if claim.status == "04" %}<p class="note">지급하기로 결정했습니다. 다음 영업일까지 계좌로 보냅니다.</p>{% endif %}
+<section><h2>청구 내용</h2>
+  <dl class="facts">
+    <div><dt>상품</dt><dd>{{ claim.product_name }}</dd></div><div><dt>피보험자</dt><dd>{{ claim.insured_name }}</dd></div>
+    <div><dt>사고일</dt><dd>{{ claim.accident_date|date }}, {{ claim.accident_type }}</dd></div><div><dt>접수일</dt><dd>{{ claim.receipt_date|date }}, {{ claim.channel_name }}</dd></div>
+    <div><dt>병원</dt><dd>{{ claim.hospital_name.as_deref().unwrap_or("–") }}</dd></div><div><dt>받을 계좌</dt><dd>{{ claim.payout_bank.as_deref().unwrap_or("–") }} {{ claim.payout_account.as_deref().unwrap_or("") }}</dd></div>
+    <div class="full"><dt>내용</dt><dd>{{ claim.detail.as_deref().unwrap_or("–") }}</dd></div>
+  </dl>
+  <div class="scroll spaced"><table class="fold"><thead><tr><th scope="col">담보</th>{% if has_expense %}<th scope="col" class="num">낸 병원비</th>{% endif %}<th scope="col" class="num">청구금액</th><th scope="col" class="num">지급금액</th><th scope="col">결과</th></tr></thead>
+  <tbody>{% for l in lines %}<tr><th scope="row">{{ l.coverage_name }}</th>{% if has_expense %}<td class="num" data-label="낸 병원비">{{ l.expense|won_opt }}</td>{% endif %}<td class="num" data-label="청구금액">{{ l.claimed|won }}</td><td class="num" data-label="지급금액">{{ l.approved|won_opt }}</td><td data-label="결과">{{ l.result_name.as_deref().unwrap_or("심사 전") }}{% if let Some(r) = l.rejection_name %} ({{ r }}){% endif %}</td></tr>{% endfor %}</tbody></table></div>
+</section>
+<section><h2>서류</h2>
+  <ul class="linked">{% for d in documents %}<li class="plain"><span>{{ d.type_name }}: {% if d.has_file() %}<a class="plain-link" href="/my/claims/{{ claim.claim_id }}/documents/{{ d.document_id }}">{{ d.file_name }}</a>{% else %}{{ d.file_name }}{% endif %}</span><span class="side">{{ d.received_at|time }}</span></li>{% endfor %}</ul>
+  {% if claim.is_open() %}<form method="post" action="/my/claims/{{ claim.claim_id }}/documents" enctype="multipart/form-data" class="inline spaced"><label class="visually-hidden" for="more">서류</label><input type="file" id="more" name="file_10" accept=".pdf,.jpg,.jpeg,.png" required><button class="btn quiet small">서류 더 올리기</button></form>{% endif %}
+</section>
+{% if !assessments.is_empty() %}<section><h2>심사 과정</h2><ul class="timeline">{% for a in assessments %}<li><time>{{ a.at|time }}</time><span><strong>{{ a.type_name }}: {{ a.result_name }}</strong>{% if let Some(t) = a.comments %} {{ t }}{% endif %}</span></li>{% endfor %}</ul></section>{% endif %}
+{% if claim.status == "01" || claim.status == "02" %}<form method="post" action="/my/claims/{{ claim.claim_id }}/cancel" class="spaced"><button class="link" data-confirm="이 청구를 취소할까요?">청구 취소하기</button></form>{% endif %}
+{% endblock %}

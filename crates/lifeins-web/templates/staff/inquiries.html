@@ -1,0 +1,9 @@
+{% extends "staff/layout.html" %}
+{% block body %}
+<div class="page-head"><h1>1:1 문의</h1></div>
+<nav class="views" aria-label="보기">{% for v in views %}<a href="?view={{ v.value }}"{% if v.selected %} aria-current="page"{% endif %}>{{ v.label }}</a>{% endfor %}</nav>
+{% if items.is_empty() %}<div class="empty"><p>{% if current == "open" %}답변을 기다리는 문의가 없습니다.{% else %}답변한 문의가 없습니다.{% endif %}</p></div>{% else %}
+<div class="scroll"><table><thead><tr><th scope="col">제목</th><th scope="col">종류</th><th scope="col">고객</th><th scope="col">받은 때</th><th scope="col">{% if current == "open" %}지난 시간{% else %}답변한 사람{% endif %}</th></tr></thead>
+<tbody>{% for q in items %}<tr><th scope="row"><a href="/staff/inquiries/{{ q.inquiry_id }}">{{ q.title }}</a></th><td>{{ q.category_name }}</td><td>{{ q.customer_name|masked }}</td><td>{{ q.inquired_at|time }}</td><td>{% if current == "open" %}{% if q.hours >= 48 %}<span class="tag bad">{{ q.hours }}시간</span>{% else %}{{ q.hours }}시간{% endif %}{% else %}{{ q.answerer.as_deref().unwrap_or("–") }}{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+{% let keep = "view={}&"|format(current) %}{% include "staff/pager.html" %}{% endif %}
+{% endblock %}

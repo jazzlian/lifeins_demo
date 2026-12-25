@@ -1,0 +1,5 @@
+# 줄바꿈을 LF 로 통일한다. Windows 에서도 스크립트와 생성 파일이 바뀐 것으로 보이지 않는다
+* text=auto eol=lf
+*.woff2 binary
+*.png binary
+*.pdf binary

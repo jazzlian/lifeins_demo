@@ -1,0 +1,32 @@
+{% extends "staff/layout.html" %}{% import "macros.html" as m %}
+{% block body %}
+<p class="crumb"><a href="/staff/underwriting">인수심사</a></p>
+<div class="page-head"><h1>{{ application.product_name }}</h1><p>청약번호 {{ application.application_no }}, {{ application.application_date|date }} 접수 <span class="tag {% if application.is_open() %}warn{% else if application.status == "05" %}bad{% else %}good{% endif %}">{{ application.status_name }}</span></p></div>
+{% if let Some(e) = error %}<p class="note bad" role="alert">{{ e }}</p>{% endif %}
+<div class="review">
+<div class="stack-lg">
+  <section><h2>피보험자</h2><dl class="facts">
+    <div><dt>이름</dt><dd><a href="/staff/customers/{{ person.customer_id }}">{{ person.name }}</a></dd></div><div><dt>생년월일</dt><dd>{{ person.birth|date }} {{ person.gender }}</dd></div>
+    <div><dt>직업</dt><dd>{{ person.job_name }} (위험등급 {{ person.risk_grade }})</dd></div><div><dt>흡연</dt><dd>{% if person.smoker %}피움{% else %}안 피움{% endif %}</dd></div>
+    <div><dt>유지 중 사망보장</dt><dd>{{ totals.death|amount }}</dd></div><div><dt>최근 3년 청구</dt><dd>{{ totals.claims }}건</dd></div>
+    <div><dt>거절된 청약</dt><dd>{{ totals.declined }}건</dd></div><div><dt>소득</dt><dd>{{ person.income }}</dd></div></dl></section>
+  <section><h2>계약 전 알릴의무</h2><table><thead><tr><th scope="col">질문</th><th scope="col">답변</th></tr></thead><tbody>{% for a in answers %}<tr{% if !a.yes %} class="off"{% endif %}><td>{{ a.question }}</td><td>{% if a.yes %}<strong>예.</strong> {% endif %}{% if let Some(d) = a.detail %}{{ d }}{% else if !a.yes %}아니요{% endif %}</td></tr>{% endfor %}</tbody></table></section>
+  <section><h2>청약 담보</h2><table><thead><tr><th scope="col">담보</th><th scope="col" class="num">가입금액</th><th scope="col" class="num">보험료</th></tr></thead><tbody>{% for c in coverages %}<tr><th scope="row">{{ c.coverage_name }}{% if let Some(n) = c.exclusion_months %} <span class="muted small">부담보 {{ n }}개월</span>{% endif %}</th><td class="num">{{ c.sum|amount }}</td><td class="num">{{ c.premium|won }}</td></tr>{% endfor %}</tbody><tfoot><tr><th scope="row">{{ application.frequency_text() }}, {{ application.term_text() }}</th><td></td><td class="num">{{ premium|won }}</td></tr></tfoot></table>
+    <p class="small muted">수익자: {% for p in parties %}{{ p.party_name }}{% if let Some(s) = p.share %} {{ s }}%{% endif %} ({{ p.relation_name }}){% if !loop.last %}, {% endif %}{% endfor %}</p></section>
+  <section><h2>유지 중인 다른 계약</h2>{% if policies.is_empty() %}<p class="muted">없습니다.</p>{% else %}<table><thead><tr><th scope="col">상품</th><th scope="col">계약일</th><th scope="col">상태</th><th scope="col" class="num">주계약</th></tr></thead><tbody>{% for p in policies %}<tr><th scope="row">{{ p.product_name }}</th><td>{{ p.contract_date|date }}</td><td>{{ p.status_name }}</td><td class="num">{{ p.main_sum|amount }}</td></tr>{% endfor %}</tbody></table>{% endif %}</section>
+</div>
+<aside class="stack">
+  <section class="panel"><h2>심사 이력</h2><ul class="log">{% for d in decisions %}<li><strong>{{ d.type_name }}: {{ d.code_name }}</strong><br><span class="small">{{ d.comments.as_deref().unwrap_or("") }}</span>{% if let Some(r) = d.loading_rate %}<br><span class="small">할증 {{ r }}%</span>{% endif %}{% if let Some(n) = d.exclusion_name %}<br><span class="small">부담보: {{ n }}</span>{% endif %}<br><span class="small muted">{{ d.decided_at|time }} {{ d.underwriter_name.as_deref().unwrap_or("") }}</span></li>{% endfor %}{% if decisions.is_empty() %}<li class="muted">아직 없습니다.</li>{% endif %}</ul></section>
+  {% if decidable %}<form method="post" action="/staff/underwriting/{{ application.application_id }}" class="panel"><h2>심사 결과</h2>
+    <label class="pick"><input type="radio" name="decision" value="01"{% if choice == "01" %} checked{% endif %}> 표준체 승낙</label>
+    <label class="pick"><input type="radio" name="decision" value="02"{% if choice == "02" %} checked{% endif %}> 할증 승낙</label>
+    <div data-when="decision=02" class="nest">{% call m::select("loading", loadings) %}{% endcall %}<span class="small muted">사망·진단 담보 보험료에 더합니다.</span></div>
+    {% if !riders.is_empty() %}<label class="pick"><input type="radio" name="decision" value="03"{% if choice == "03" %} checked{% endif %}> 부담보 승낙</label>
+    <div data-when="decision=03" class="nest">{% call m::select("exclusion", riders) %}{% endcall %}{% call m::select("months", periods) %}{% endcall %}</div>{% endif %}
+    <label class="pick"><input type="radio" name="decision" value="05"{% if choice == "05" %} checked{% endif %}> 거절</label>
+    <label for="comment">심사 의견</label><textarea id="comment" name="comment" rows="4" maxlength="1000" required>{{ comment }}</textarea>
+    <button class="btn wide">결과 저장하기</button></form>
+  {% else if !application.online %}<p class="note">설계사 채널 청약이라 여기서는 결정할 수 없습니다.</p>{% endif %}
+</aside>
+</div>
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "layout.html" %}
+{% block body %}
+{% include "my/menu.html" %}
+<p class="crumb"><a href="/my/policies/{{ policy.policy_id }}">{{ policy.product_name }}</a></p>
+<div class="page-head"><h1>수익자 바꾸기</h1><p>{{ policy.insured_name }}님이 사망했을 때 보험금을 받을 사람입니다. 지금은 {% for p in current %}{{ p.name }}{% if let Some(s) = p.share %} {{ s }}%{% endif %}{% if !loop.last %}, {% endif %}{% endfor %}입니다.</p></div>
+{% if let Some(e) = error %}<p class="note bad" role="alert">{{ e }}</p>{% endif %}
+<form method="post" action="/my/policies/{{ policy.policy_id }}/beneficiary">
+  <div class="form">
+    <div class="field"><span class="name">받을 사람</span><div class="value">
+      <label class="pick"><input type="radio" name="beneficiary" value="heirs"{% if !named %} checked{% endif %}> 법정상속인</label>
+      <label class="pick"><input type="radio" name="beneficiary" value="named"{% if named %} checked{% endif %}> 직접 지정하기</label></div></div>
+    {% for p in slots %}<div class="field" data-when="beneficiary=named"><span class="name">수익자 {{ p.index + 1 }}</span><div class="value"><div class="inline">
+      <input class="short" type="text" name="b{{ p.index }}_name" value="{{ p.name }}" maxlength="50" placeholder="이름" aria-label="수익자 {{ p.index + 1 }} 이름">
+      <input class="short" type="date" name="b{{ p.index }}_birth" value="{{ p.birth }}" max="{{ ui.today|iso }}" aria-label="수익자 {{ p.index + 1 }} 생년월일">
+      <select class="short" name="b{{ p.index }}_relation" aria-label="수익자 {{ p.index + 1 }} 관계">{% for o in p.relations %}<option value="{{ o.value }}"{% if o.selected %} selected{% endif %}>{{ o.label }}</option>{% endfor %}</select>
+      <span class="nowrap"><input class="share" type="number" name="b{{ p.index }}_share" value="{{ p.share }}" min="1" max="100" aria-label="수익자 {{ p.index + 1 }} 비율"> %</span></div>
+      {% if p.index == 1 %}<span class="hint">한 명만 지정하려면 비워 두세요. 비율을 더해 100%가 되어야 합니다.</span>{% endif %}</div></div>{% endfor %}
+  </div>
+  <div class="actions"><button class="btn">수익자 바꾸기</button></div>
+</form>
+{% endblock %}

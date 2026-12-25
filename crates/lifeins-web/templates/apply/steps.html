@@ -1,0 +1,3 @@
+<ol class="steps" aria-label="청약 단계">
+{% for label in ["가입자정보", "알릴의무", "약관·서명", "심사결과", "첫 보험료", "가입완료"] %}<li{% if loop.index < step %} class="done"{% else if loop.index == step %} aria-current="step"{% endif %}><span>{{ label }}</span></li>{% endfor %}
+</ol>

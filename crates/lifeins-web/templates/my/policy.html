@@ -1,0 +1,63 @@
+{% extends "layout.html" %}
+{% block body %}
+{% include "my/menu.html" %}
+<p class="crumb"><a href="/my/policies">내 계약</a></p>
+<div class="page-head"><h1>{{ policy.product_name }}</h1><p>증권번호 {{ policy.policy_no }} <span class="tag {{ policy.tone() }}">{{ policy.status_name }}</span></p></div>
+{% if policy.status == "01" && policy.unpaid_count > 0 %}<p class="note warn">보험료 {{ policy.unpaid_count }}회분 {{ policy.unpaid_amount|won }}이 밀렸습니다. 계속 밀리면 보장이 멈춥니다. <a href="/my/policies/{{ policy.policy_id }}/pay">보험료 내기</a></p>{% endif %}
+{% if policy.is_lapsed() %}<p class="note bad">보험료가 밀려 {% if let Some(d) = policy.lapse_date %}{{ d|date_ko }}부터 {% endif %}보장이 멈췄습니다. <a href="/my/policies/{{ policy.policy_id }}/reinstate">계약 되살리기</a></p>{% endif %}
+{% if let Some(until) = cooling_off %}<p class="note">{{ until|date_ko }}까지는 이유 없이 청약을 철회하고 낸 보험료를 모두 돌려받을 수 있습니다. <a href="/my/policies/{{ policy.policy_id }}/cancel">청약 철회하기</a></p>{% endif %}
+<ul class="tasks spaced">
+  {% if claimable %}<li><a href="/my/claims/new?policy={{ policy.policy_id }}"><strong>보험금 청구</strong><span>병원비나 진단비 받기</span></a></li>{% endif %}
+  {% if policy.in_force() || policy.is_lapsed() %}<li><a href="/my/policies/{{ policy.policy_id }}/certificates"><strong>증명서 발급</strong><span>증권, 납입증명서</span></a></li>{% endif %}
+  {% if policy.in_force() && (policy.cash_value > 125000 || !loans.is_empty()) %}<li><a href="/my/policies/{{ policy.policy_id }}/loan"><strong>약관대출</strong><span>해약환급금 안에서 빌리기</span></a></li>{% endif %}
+  <li><a href="/my/inquiries/new?policy={{ policy.policy_id }}"><strong>문의하기</strong><span>이 계약에 대해 묻기</span></a></li>
+</ul>
+<section>
+  <h2>계약 내용</h2>
+  <dl class="facts">
+    <div><dt>계약자</dt><dd>{{ policy.holder_name }}</dd></div>
+    <div><dt>피보험자</dt><dd>{{ policy.insured_name }}, {{ policy.insured_birth|date }}생</dd></div>
+    <div><dt>계약일</dt><dd>{{ policy.contract_date|date }}</dd></div>
+    {% if let Some(d) = policy.pension_start() %}<div><dt>연금 시작일</dt><dd>{{ d|date }}</dd></div>
+    {% else %}<div><dt>만기일</dt><dd>{% if let Some(d) = policy.maturity_date %}{{ d|date }}{% else %}평생 보장{% endif %}</dd></div>{% endif %}
+    <div><dt>기간</dt><dd>{{ policy.term_text() }}</dd></div>
+    <div><dt>납입 완료일</dt><dd>{{ policy.payment_end_date|date_opt }}</dd></div>
+    <div><dt>보험료</dt><dd>{{ policy.frequency_text() }} {{ policy.premium|won }}</dd></div>
+    <div><dt>낸 보험료</dt><dd>{{ policy.paid_installments }}회, {{ policy.accumulated|won }}</dd></div>
+    <div><dt>해약환급금</dt><dd>{{ policy.cash_value|won }}</dd></div>
+    <div><dt>가입 경로</dt><dd>{{ policy.channel_name }}</dd></div>
+  </dl>
+</section>
+<section>
+  <h2>보장 내용</h2>
+  <div class="scroll"><table class="fold">
+    <thead><tr><th scope="col">담보</th><th scope="col">가입금액</th><th scope="col">상태</th><th scope="col" class="num">보험료</th></tr></thead>
+    <tbody>{% for c in coverages %}<tr{% if !c.is_active() %} class="off"{% endif %}>
+      <td><p class="coverage-name">{{ c.coverage_name }}</p><p class="coverage-note">{{ c.description }}{% if c.excluded %}<br>{% if let Some(d) = c.exclusion_end %}{{ d|date_ko }}까지 {% endif %}보장하지 않는 담보입니다.{% endif %}{% if let Some(r) = c.loading_rate %}<br>심사 결과에 따라 보험료를 {{ r }}% 더 냅니다.{% endif %}</p></td>
+      <td data-label="가입금액">{{ c.sum_text() }}</td><td data-label="상태">{{ c.status_name }}</td><td class="num" data-label="보험료">{{ c.premium|won }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+<section>
+  <div class="section-head"><h2>관계자</h2>{% if policy.in_force() && !policy.is_savings() && !policy.is_corporate %}<a href="/my/policies/{{ policy.policy_id }}/beneficiary">수익자 바꾸기</a>{% endif %}</div>
+  <table class="fold"><thead><tr><th scope="col">역할</th><th scope="col">이름</th><th scope="col">피보험자와의 관계</th><th scope="col" class="num">받을 비율</th></tr></thead>
+  <tbody>{% for p in parties %}<tr><th scope="row">{{ p.role_name }}</th><td>{{ p.name }}</td><td data-label="관계">{{ p.relation_name }}</td><td class="num" data-label="비율">{% if let Some(s) = p.share %}{{ s }}%{% endif %}</td></tr>{% endfor %}</tbody></table>
+</section>
+<section>
+  <div class="section-head"><h2>보험료 납입</h2>{% if policy.status == "01" %}<a href="/my/policies/{{ policy.policy_id }}/account">납입 계좌·이체일 바꾸기</a>{% endif %}</div>
+  {% if let Some(a) = account %}<p class="note">{{ a.method_name }}: {{ a.text() }}{% if let Some(d) = a.transfer_day %}, 매달 {{ d }}일{% endif %}</p>{% endif %}
+  <div class="scroll spaced"><table class="fold">
+    <thead><tr><th scope="col">회차</th><th scope="col">납입기일</th><th scope="col">낸 날</th><th scope="col">방법</th><th scope="col">상태</th><th scope="col" class="num">금액</th></tr></thead>
+    <tbody>{% for p in payments %}<tr><th scope="row">{{ p.installment_no }}회</th><td data-label="납입기일">{{ p.due_date|date }}</td><td data-label="낸 날">{{ p.paid_at|time_opt }}</td><td data-label="방법">{{ p.method_name }}</td><td data-label="상태"><span class="tag {% if p.status == "02" %}warn{% else if p.status == "01" %}good{% else %}off{% endif %}">{{ p.status_name }}</span></td><td class="num" data-label="금액">{{ p.amount|won }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% if !loans.is_empty() %}<section>
+  <div class="section-head"><h2>약관대출</h2><a href="/my/policies/{{ policy.policy_id }}/loan">빌리거나 갚기</a></div>
+  <div class="scroll"><table class="fold"><thead><tr><th scope="col">대출번호</th><th scope="col">대출일</th><th scope="col">이율</th><th scope="col">상태</th><th scope="col" class="num">남은 원금</th><th scope="col" class="num">이자</th></tr></thead>
+  <tbody>{% for l in loans %}<tr{% if !l.is_open() %} class="off"{% endif %}><th scope="row">{{ l.loan_no }}</th><td data-label="대출일">{{ l.loan_date|date }}</td><td data-label="이율">연 {{ l.rate }}%</td><td data-label="상태">{{ l.status_name }}</td><td class="num" data-label="남은 원금">{{ l.balance|won }}</td><td class="num" data-label="이자">{{ l.interest|won }}</td></tr>{% endfor %}</tbody></table></div>
+</section>{% endif %}
+<section>
+  <h2>지난 일</h2>
+  <ul class="timeline">{% for h in history %}<li><time>{{ h.at|time }}</time><span><strong>{{ h.title }}</strong> {{ h.detail }}</span></li>{% endfor %}</ul>
+</section>
+{% if (policy.in_force() || policy.is_lapsed()) && cooling_off.is_none() %}<section><p class="small"><a href="/my/policies/{{ policy.policy_id }}/cancel">계약 해지하기</a></p></section>{% endif %}
+{% endblock %}

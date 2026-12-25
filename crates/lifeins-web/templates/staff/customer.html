@@ -1,0 +1,19 @@
+{% extends "staff/layout.html" %}{% import "macros.html" as m %}
+{% block body %}
+<p class="crumb"><a href="/staff/customers">고객 조회</a></p>
+<div class="page-head"><h1>{{ customer.name }}</h1><p>{{ customer.customer_no }} <span class="tag {% if customer.status_name == "정상" %}good{% else %}off{% endif %}">{{ customer.status_name }}</span></p></div>
+<dl class="facts">
+  <div><dt>생년월일</dt><dd>{{ customer.birth|date_opt }} {{ customer.gender }}</dd></div><div><dt>주민등록번호</dt><dd>{{ customer.resident.as_deref().unwrap_or("–") }}</dd></div>
+  <div><dt>휴대폰</dt><dd>{% if let Some(v) = customer.mobile %}{% if revealed %}{{ v }}{% else %}{{ v|contact }}{% endif %}{% else %}–{% endif %}</dd></div><div><dt>이메일</dt><dd>{% if let Some(v) = customer.email %}{% if revealed %}{{ v }}{% else %}{{ v|contact }}{% endif %}{% else %}–{% endif %}</dd></div>
+  <div class="full"><dt>주소</dt><dd>{% if let Some(v) = customer.address %}{% if revealed %}{{ v }}{% else %}<span class="muted">가려 두었습니다</span>{% endif %}{% else %}–{% endif %}</dd></div>
+  <div><dt>직업</dt><dd>{{ customer.job_name.as_deref().unwrap_or("–") }}</dd></div><div><dt>등급</dt><dd>{{ customer.vip_name.as_deref().unwrap_or("–") }}</dd></div>
+  <div><dt>온라인 회원</dt><dd>{{ customer.login_id.as_deref().unwrap_or("가입 안 함") }}{% if let Some(t) = customer.last_login_at %}, 최근 {{ t|time }}{% endif %}</dd></div><div><dt>소식 받기</dt><dd>{% if customer.marketing %}동의{% else %}동의 안 함{% endif %}</dd></div>
+</dl>
+{% if !revealed %}<form method="post" action="/staff/customers/{{ customer.customer_id }}/reveal" class="spaced"><button class="btn quiet small">연락처 전체 보기</button> <span class="small muted">보면 접근기록에 따로 남습니다.</span></form>{% endif %}
+<section class="gap"><h2>계약</h2>{% if policies.is_empty() %}<p class="muted">없습니다.</p>{% else %}<div class="scroll"><table><thead><tr><th scope="col">증권번호</th><th scope="col">상품</th><th scope="col">상태</th><th scope="col">피보험자</th><th scope="col">계약일</th><th scope="col">채널</th><th scope="col" class="num">보험료</th></tr></thead>
+<tbody>{% for p in policies %}<tr><th scope="row"><a href="/staff/policies/{{ p.policy_id }}">{{ p.policy_no }}</a></th><td>{{ p.product_name }}</td><td><span class="tag {{ p.tone() }}">{{ p.status_name }}</span></td><td>{{ p.insured_name|masked }}</td><td>{{ p.contract_date|date }}</td><td>{{ p.channel_name }}</td><td class="num">{{ p.premium|won }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}</section>
+{% if !claims.is_empty() %}<section class="gap"><h2>보험금 청구</h2><div class="scroll"><table><thead><tr><th scope="col">청구번호</th><th scope="col">종류</th><th scope="col">접수일</th><th scope="col">상태</th><th scope="col" class="num">청구금액</th><th scope="col" class="num">지급금액</th></tr></thead><tbody>{% for c in claims %}<tr><th scope="row">{{ c.claim_no }}</th><td>{{ c.type_name }}</td><td>{{ c.receipt_date|date }}</td><td><span class="tag {{ c.tone() }}">{{ c.status_name }}</span></td><td class="num">{{ c.claimed|won }}</td><td class="num">{{ c.paid|won_opt }}</td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
+<section class="gap"><h2>상담 이력</h2>
+{% if can_write %}<form method="post" action="/staff/customers/{{ customer.customer_id }}/contacts" class="filters">{% call m::select("channel", channels) %}{% endcall %}{% call m::select("category", categories) %}{% endcall %}<input type="text" class="grow" name="summary" maxlength="500" placeholder="상담 내용" aria-label="상담 내용" required><button class="btn small">남기기</button></form>{% endif %}
+{% if contacts.is_empty() %}<p class="muted">없습니다.</p>{% else %}<table><thead><tr><th scope="col">때</th><th scope="col">채널</th><th scope="col">종류</th><th scope="col">내용</th><th scope="col">담당</th></tr></thead><tbody>{% for h in contacts %}<tr><td class="nowrap">{{ h.at|time }}</td><td>{{ h.channel }}</td><td>{{ h.category }}</td><td>{{ h.summary }}</td><td>{{ h.handler.as_deref().unwrap_or("–") }}</td></tr>{% endfor %}</tbody></table>{% endif %}</section>
+{% endblock %}

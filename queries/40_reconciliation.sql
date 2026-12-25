@@ -119,3 +119,29 @@ UNION ALL SELECT 4, '보험금 지급', count(*) FROM claim.claim_payment WHERE 
 UNION ALL SELECT 5, '전표', count(*) FROM accounting.journal_entry WHERE entry_date > DATE '2026-09-15'
 UNION ALL SELECT 6, '민원', count(*) FROM service.complaint WHERE received_at >= TIMESTAMPTZ '2026-09-16'
 ORDER BY 1;
+
+-- [40-07] 가입자격 · 디지털채널
+-- 용도: 가입할 수 없는 사람의 청약, 가족이 아닌 피보험자, 설계·청약·결제 금액 불일치
+SELECT 1 AS 번호, '상품 가입나이를 벗어난 청약' AS 점검항목, count(*) AS 건수 FROM underwriting.application a
+JOIN customer.customer i ON i.customer_id = a.insured_customer_id JOIN product.product p ON p.product_id = a.product_id
+WHERE extract(year FROM age(a.application_date, i.birth_date)) NOT BETWEEN p.min_entry_age AND p.max_entry_age
+UNION ALL SELECT 2, '미성년자가 계약자인 청약', count(*) FROM underwriting.application a JOIN customer.customer c ON c.customer_id = a.policyholder_customer_id
+WHERE c.customer_type = '01' AND a.application_date < (c.birth_date + interval '19 years')::date
+UNION ALL SELECT 3, '가족으로 등록되지 않은 피보험자', count(*) FROM policy.policy p
+WHERE p.policyholder_customer_id <> p.insured_customer_id AND p.channel_type <> '06'
+  AND NOT EXISTS (SELECT 1 FROM customer.customer_relation r WHERE r.customer_id = p.policyholder_customer_id AND r.related_customer_id = p.insured_customer_id)
+UNION ALL SELECT 4, '한 사람이 실손의료비보험을 둘 이상 유지', count(*)
+FROM (SELECT p.insured_customer_id FROM policy.policy p JOIN product.product pr USING (product_id) WHERE pr.product_category = '09' AND p.policy_status = '01'
+    GROUP BY 1 HAVING count(*) > 1) x
+UNION ALL SELECT 5, '온라인 계약인데 회원이 아닌 계약자', count(*) FROM policy.policy p
+WHERE p.channel_type = '05' AND NOT EXISTS (SELECT 1 FROM digital.online_account o WHERE o.customer_id = p.policyholder_customer_id)
+UNION ALL SELECT 6, '설계 합계보험료 ≠ 담보보험료 합계', count(*) FROM digital.premium_quote q
+JOIN (SELECT quote_id, sum(premium) AS prem FROM digital.premium_quote_coverage GROUP BY 1) c USING (quote_id) WHERE q.total_premium <> c.prem
+UNION ALL SELECT 7, '온라인 계약의 초회 결제액 ≠ 회당보험료(2024년 이후)', count(*) FROM policy.policy p
+LEFT JOIN (SELECT policy_id, sum(amount) AS amt FROM billing.payment_transaction WHERE payment_purpose = '01' AND txn_status = '01' GROUP BY 1) t USING (policy_id)
+JOIN billing.premium_payment pp ON pp.policy_id = p.policy_id AND pp.installment_no = 1 AND pp.due_date >= DATE '2024-01-01'
+WHERE p.channel_type = '05' AND p.contract_date >= DATE '2024-01-01' AND COALESCE(t.amt, 0) <> pp.premium_amount
+UNION ALL SELECT 8, '청약 수익자 지분 합계 ≠ 100%', count(*)
+FROM (SELECT application_id FROM underwriting.application_party WHERE party_role IN ('04','05') GROUP BY application_id, party_role
+    HAVING sum(beneficiary_share_rate) <> 100) x
+ORDER BY 1;
